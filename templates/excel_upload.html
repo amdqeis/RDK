@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}Excel Upload - Flask Warm App{% endblock %}
+
+{% block content %}
+<div style="max-width: 600px; margin: 0 auto;">
+    <div class="card">
+        <div class="text-center" style="margin-bottom: 2rem;">
+            <h2 style="color: #8d6e63; font-size: 2rem;">📊 Excel Upload</h2>
+            <p style="color: #6d4c41;">Upload your Excel file to import data in bulk</p>
+        </div>
+        
+        <div style="background: #fff3e0; padding: 1.5rem; border-radius: 10px; margin-bottom: 2rem;">
+            <h4 style="color: #e65100; margin-bottom: 1rem;">📋 Excel Format Requirements:</h4>
+            <ul style="color: #bf360c; margin-left: 1.5rem;">
+                <li>Column headers: <strong>name</strong>, <strong>email</strong>, <strong>phone</strong>, <strong>address</strong></li>
+                <li>Supported formats: .xlsx, .xls</li>
+                <li>Maximum file size: 16MB</li>
+                <li>First row should contain column headers</li>
+            </ul>
+        </div>
+        
+        <form method="POST" enctype="multipart/form-data">
+            <div class="form-group">
+                <label for="file" class="form-label">📁 Select Excel File</label>
+                <input type="file" id="file" name="file" class="form-control" accept=".xlsx,.xls" required>
+            </div>
+            
+            <div style="display: flex; gap: 1rem; margin-top: 2rem;">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">🚀 Upload & Import</button>
+                <a href="{{ url_for('input_data') }}" class="btn" style="flex: 1; text-align: center;">↩️ Back</a>
+            </div>
+        </form>
+        
+        <div style="margin-top: 2rem; padding: 1rem; background: #e8f5e8; border-radius: 10px;">
+            <h4 style="color: #2e7d32; margin-bottom: 0.5rem;">💡 Sample Excel Structure:</h4>
+            <table style="width: 100%; border-collapse: collapse; margin-top: 1rem;">
+                <thead>
+                    <tr style="background: #c8e6c9;">
+                        <th style="padding: 0.5rem; border: 1px solid #4caf50; color: #1b5e20;">name</th>
+                        <th style="padding: 0.5rem; border: 1px solid #4caf50; color: #1b5e20;">email</th>
+                        <th style="padding: 0.5rem; border: 1px solid #4caf50; color: #1b5e20;">phone</th>
+                        <th style="padding: 0.5rem; border: 1px solid #4caf50; color: #1b5e20;">address</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="padding: 0.5rem; border: 1px solid #4caf50; color: #2e7d32;">John Doe</td>
+                        <td style="padding: 0.5rem; border: 1px solid #4caf50; color: #2e7d32;">john@email.com</td>
+                        <td style="padding: 0.5rem; border: 1px solid #4caf50; color: #2e7d32;">123-456-7890</td>
+                        <td style="padding: 0.5rem; border: 1px solid #4caf50; color: #2e7d32;">123 Main St</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

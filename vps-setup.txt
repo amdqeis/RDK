@@ -17,3 +17,5 @@ git pull origin master
 caddy stop
 sudo caddy start
 gunicorn app:app
+
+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

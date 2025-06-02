@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+
+{% block title %}Manual Input - Flask Warm App{% endblock %}
+
+{% block content %}
+<div style="max-width: 600px; margin: 0 auto;">
+    <form method="POST" action="{{ url_for('manual_input') }}" style="margin-top: 2rem;">
+        <!-- KEPALA KELUARGA -->
+        <div class="card">
+            <div class="text-center" style="margin-bottom: 2rem;">
+                <h2 style="color: #8d6e63; font-size: 2rem;">✍️ DATA KEPALA KELUARGA</h2>
+                <p style="color: #6d4c41;">Fill in the form below to add new data</p>
+            </div>
+
+            <div class="form-group">
+                <label for="name" class="form-label">👤 Nama Kepala Keluarga</label>
+                <input type="text" name="kepala-nama" class="form-control">
+            </div>
+
+            <div class="form-group">
+                <label for="gender" class="form-label">🚻 Jenis Kelamin</label>
+                <select name="kepala-gender" class="form-control">
+                    <option value="">-- Pilih Jenis Kelamin --</option>
+                    <option value="laki-laki">Laki-laki</option>
+                    <option value="perempuan">Perempuan</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="email" class="form-label">🪪 NIK</label>
+                <input type="text" name="kepala-nik" class="form-control">
+            </div>
+            
+            <div class="form-group">
+                <label for="phone" class="form-label">📅 Tanggal Lahir</label>
+                <input type="date" name="kepala-dob" class="form-control">
+            </div>
+
+            <div class="form-group">
+                <label for="statusDisabilitas" class="form-label">♿ Status Disabilitas</label>
+                <select name="kepala-disability" class="form-control">
+                    <option value="">-- Pilih Status --</option>
+                    <option value="tidak">Tidak</option>
+                    <option value="netra">Disabilitas Netra</option>
+                    <option value="rungu">Disabilitas Rungu</option>
+                    <option value="wicara">Disabilitas Wicara</option>
+                    <option value="daksa">Disabilitas Daksa</option>
+                    <option value="intelektual">Disabilitas Intelektual</option>
+                    <option value="psikososial">Disabilitas Psikososial</option>
+                    <option value="ganda">Disabilitas Ganda</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="pendidikanTerakhir" class="form-label">🎓 Status Pendidikan Terakhir</label>
+                <select name="kepala-pendidikan" class="form-control">
+                    <option value="">-- Pilih Pendidikan Terakhir --</option>
+                    <option value="putus_sekolah">Putus Sekolah</option>
+                    <option value="sd">SD</option>
+                    <option value="smp">SMP</option>
+                    <option value="sma">SMA</option>
+                    <option value="s1">S1</option>
+                    <option value="s2">S2</option>
+                    <option value="s3">S3</option>
+                </select>
+            </div>
+
+            
+            <div class="form-group">
+                <label for="phone" class="form-label">🏠 RW</label>
+                <input type="text" name="rw" class="form-control">
+            </div>
+            
+            <div class="form-group">
+                <label for="phone" class="form-label">🏠 Rt</label>
+                <input type="text" name="rt" class="form-control">
+            </div>
+
+            <div class="form-group">
+                <label for="address" class="form-label">🏠 Alamat</label>
+                <textarea name="alamat" class="form-control" rows="3"></textarea>
+            </div>
+            
+            <div class="form-group">
+                <label for="phone" class="form-label">🪪 No KK</label>
+                <input type="text" name="kk" class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label for="phone" class="form-label">💊 Jenis KB yang digunakan</label>
+                <input type="text" name="kb" class="form-control" required>
+            </div>
+
+            <div class="form-group">
+                <label for="pregnancyStatus" class="form-label">🤰 Status Hamil</label>
+                <select name="hamil" class="form-control" required>
+                    <option value="">-- Pilih Status --</option>
+                    <option value="ya">Ya</option>
+                    <option value="tidak">Tidak</option>
+                </select>
+            </div>
+
+        </div>
+        
+        <br>
+
+        <!-- Anggota Keluarga 1 -->
+        <div class="card">
+            <div class="text-center" style="margin-bottom: 2rem;">
+                <h2 style="color: #8d6e63; font-size: 2rem;">✍️ Anggota Keluarga 1</h2>
+                <p style="color: #6d4c41;">Fill in the form below to add new data</p>
+            </div>
+
+            <div class="form-group">
+                <label for="name" class="form-label">👤 Nama Anggota Keluarga</label>
+                <input type="text" name="istri-nama" class="form-control">
+            </div>
+            
+            <div class="form-group">
+                <label for="gender" class="form-label">🚻 Jenis Kelamin</label>
+                <select name="istri-gender" class="form-control">
+                    <option value="">-- Pilih Jenis Kelamin --</option>
+                    <option value="laki-laki">Laki-laki</option>
+                    <option value="perempuan">Perempuan</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="email" class="form-label">🪪 NIK</label>
+                <input type="text" name="istri-nik" class="form-control">
+            </div>
+            
+            <div class="form-group">
+                <label for="phone" class="form-label">📅 Tanggal Lahir</label>
+                <input type="date" name="istri-dob" class="form-control">
+            </div>
+
+            <div class="form-group">
+                <label for="statusDisabilitas" class="form-label">♿ Status Disabilitas</label>
+                <select name="istri-disability" class="form-control">
+                    <option value="">-- Pilih Status --</option>
+                    <option value="tidak">Tidak</option>
+                    <option value="netra">Disabilitas Netra</option>
+                    <option value="rungu">Disabilitas Rungu</option>
+                    <option value="wicara">Disabilitas Wicara</option>
+                    <option value="daksa">Disabilitas Daksa</option>
+                    <option value="intelektual">Disabilitas Intelektual</option>
+                    <option value="psikososial">Disabilitas Psikososial</option>
+                    <option value="ganda">Disabilitas Ganda</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="pendidikanTerakhir" class="form-label">🎓 Status Pendidikan Terakhir</label>
+                <select name="istri-pendidikan" class="form-control">
+                    <option value="">-- Pilih Pendidikan Terakhir --</option>
+                    <option value="putus_sekolah">Putus Sekolah</option>
+                    <option value="sd">SD</option>
+                    <option value="smp">SMP</option>
+                    <option value="sma">SMA</option>
+                    <option value="s1">S1</option>
+                    <option value="s2">S2</option>
+                    <option value="s3">S3</option>
+                </select>
+            </div>
+
+            <div style="display: flex; gap: 1rem; margin-top: 2rem;">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">💾 Save Data</button>
+                <a href="{{ url_for('input_data') }}" class="btn" style="flex: 1; text-align: center;">↩️ Back</a>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}

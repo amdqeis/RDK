@@ -15,12 +15,3 @@ login_manager.login_view = 'login'
 login_manager.login_message_category = 'info'
 
 from routes import *
-
-if __name__ == '__main__':
-    print("Flask app structure created!")
-    print("Default login: admin/admin123")
-    print("Make sure to:")
-    print("1. Install required packages: pip install flask flask-sqlalchemy pandas openpyxl")
-    print("2. Set up PostgreSQL database")
-    print("3. Update database URI in app.config")
-    print("4. Create the HTML templates")

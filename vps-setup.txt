@@ -7,7 +7,7 @@ sudo apt install python3-pip python3-venv nginx -y
 
 (git pull)
 
-cd ~/myapp
+cd ~/RDK
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
@@ -16,7 +16,7 @@ pip install gunicorn
 
 gunicorn --bind 0.0.0.0:8000 wsgi:app
 
-sudo nano /etc/systemd/system/myapp.service
+sudo nano /etc/systemd/system/RDK.service
 
 [Unit]
 Description=Gunicorn instance to serve my Flask app
@@ -25,19 +25,19 @@ After=network.target
 [Service]
 User=your_username
 Group=www-data
-WorkingDirectory=/home/your_username/myapp
-Environment="PATH=/home/your_username/myapp/venv/bin"
-ExecStart=/home/your_username/myapp/venv/bin/gunicorn --workers 3 --bind unix:myapp.sock -m 007 wsgi:app
+WorkingDirectory=/home/your_username/RDK
+Environment="PATH=/home/your_username/RDK/venv/bin"
+ExecStart=/home/your_username/RDK/venv/bin/gunicorn --workers 3 --bind unix:RDK.sock -m 007 wsgi:app
 
 [Install]
 WantedBy=multi-user.target
 
 sudo systemctl daemon-reexec
 sudo systemctl daemon-reload
-sudo systemctl start myapp
-sudo systemctl enable myapp
+sudo systemctl start RDK
+sudo systemctl enable RDK
 
-sudo nano /etc/nginx/sites-available/myapp
+sudo nano /etc/nginx/sites-available/RDK
 
 server {
     listen 80;
@@ -45,11 +45,11 @@ server {
 
     location / {
         include proxy_params;
-        proxy_pass http://unix:/home/your_username/myapp/myapp.sock;
+        proxy_pass http://unix:/home/your_username/RDK/RDK.sock;
     }
 }
 
-sudo ln -s /etc/nginx/sites-available/myapp /etc/nginx/sites-enabled
+sudo ln -s /etc/nginx/sites-available/RDK /etc/nginx/sites-enabled
 sudo nginx -t
 sudo systemctl restart nginx
 

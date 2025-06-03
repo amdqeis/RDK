@@ -1,3 +1,0 @@
-20.248.125.240 {
-    reverse_proxy localhost:8000
-}

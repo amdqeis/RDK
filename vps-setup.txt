@@ -1,20 +1,55 @@
-sudo apt update
-sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
-sudo apt update
-sudo apt install caddy
-sudo apt install python3-pip python3-dev build-essential libssl-dev libffi-dev python3-setuptools
-sudo apt install python3-venv
-git config --global credential.helper store
-git clone https://github.com/Azriel1605/Deploy-azure.git
-cd Deploy-azure
-python3 -m venv env
-source env/bin/activate
-pip install -r requirements.txt
-gunicorn app:app
-git pull origin master
-caddy stop
-sudo caddy start
-gunicorn app:app
-
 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
+
+
+## NGINX
+sudo apt update && sudo apt upgrade -y
+sudo apt install python3-pip python3-venv nginx -y
+
+(git pull)
+
+cd ~/myapp
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+
+pip install gunicorn
+
+gunicorn --bind 0.0.0.0:8000 wsgi:app
+
+sudo nano /etc/systemd/system/myapp.service
+
+[Unit]
+Description=Gunicorn instance to serve my Flask app
+After=network.target
+
+[Service]
+User=your_username
+Group=www-data
+WorkingDirectory=/home/your_username/myapp
+Environment="PATH=/home/your_username/myapp/venv/bin"
+ExecStart=/home/your_username/myapp/venv/bin/gunicorn --workers 3 --bind unix:myapp.sock -m 007 wsgi:app
+
+[Install]
+WantedBy=multi-user.target
+
+sudo systemctl daemon-reexec
+sudo systemctl daemon-reload
+sudo systemctl start myapp
+sudo systemctl enable myapp
+
+sudo nano /etc/nginx/sites-available/myapp
+
+server {
+    listen 80;
+    server_name yourdomain.com;
+
+    location / {
+        include proxy_params;
+        proxy_pass http://unix:/home/your_username/myapp/myapp.sock;
+    }
+}
+
+sudo ln -s /etc/nginx/sites-available/myapp /etc/nginx/sites-enabled
+sudo nginx -t
+sudo systemctl restart nginx
+

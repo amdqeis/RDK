@@ -1,12 +1,10 @@
-import os
-from urllib.parse import quote_plus
-
 class Config:
     # Basic Flask Configuration
     SECRET_KEY = "Norch1605"
     
     # PostgreSQL Database Configuration
-    SQLALCHEMY_DATABASE_URI = 'postgresql://Key:Ra_sy6a7e2@localhost/RDK'
+    # SQLALCHEMY_DATABASE_URI = 'postgresql://Key:Ra_sy6a7e2@localhost/RDK'
+    SQLALCHEMY_DATABASE_URI = 'postgresql://key:Ra_sy6a7e2@157.173.219.12:5432/rdk'
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     
     # Session Configuration

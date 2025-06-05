@@ -14,11 +14,11 @@
         <h2 style="color: #8d6e63; font-size: 2rem;">
             👨‍👩‍👧‍👦 Keluarga PUS
         </h2>
-        <p style="color: #6d4c41;">This is page {{ page_num }} of the data results section</p>
+        <p style="color: #6d4c41;">Istri dengan usia antara 15 sampai 49</p>
     </div>
     
     <div style="background: linear-gradient(135deg, #fff8e1, #f3e5ab); padding: 2rem; border-radius: 15px; margin-bottom: 2rem;">
-        <h3 style="color: #8d6e63; margin-bottom: 1rem;">📋 Page Content</h3>
+        <h3 style="color: #8d6e63; margin-bottom: 1rem;">📋 Penjelasan Singakt</h3>
         <p style="color: #5d4037;">Laman ini menunjukkan Data Keluarga Pasangan Usia Subur (PUS)</p>
 
         <p style="color: #5d4037; line-height: 1.6;">
@@ -74,25 +74,18 @@
                     });
                 </script>
             {% endif %}
-
-            <!--<ul style="color: #5d4037; margin-left: 1.5rem;">
-                <li>Display specific data tables or charts</li>
-                <li>Show filtered results based on categories</li>
-                <li>Implement different forms or input methods</li>
-                <li>Add page-specific functionality</li>
-            </ul> -->
             </script>
         </div>
         
     </div>
 
     <div style="background: linear-gradient(135deg, #fff8e1, #f3e5ab); padding: 2rem; border-radius: 15px; margin-bottom: 2rem;">
-        <h1>Family Table</h1>
+        <h1>Kelompok Keluarga</h1>
         <table id="familyTable" class="display", style="width:100%">
             <thead>
             <tr>
                 <th>KK</th>
-                <th>Address</th>
+                <th>Kepala Keluarga</th>
                 <th>RT</th>
                 <th>RW</th>
             </tr>
@@ -110,7 +103,7 @@
                     ajax: '/api/pus',
                     columns: [
                     { data: 'kk' },
-                    { data: 'address' },
+                    { data: 'head' },
                     { data: 'rt' },
                     { data: 'rw' }
                     ]
@@ -120,7 +113,7 @@
     </div>
     
     <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
-        {% if page_num > 1 %}
+        {% if page_num > 0 %}
             <a href="{{ url_for('dynamic_page', page_num=page_num-1) }}" class="btn">⬅️ Previous Page</a>
         {% endif %}
         

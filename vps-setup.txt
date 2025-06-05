@@ -4,7 +4,7 @@ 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
 ## NGINX
 sudo apt update && sudo apt upgrade -y
 sudo apt install python3-pip python3-venv nginx -y
-
+git config --global credential.helper store
 (git pull)
 
 cd ~/RDK
@@ -23,11 +23,11 @@ Description=Gunicorn instance to serve my Flask app
 After=network.target
 
 [Service]
-User=your_username
+User=key
 Group=www-data
-WorkingDirectory=/home/your_username/RDK
-Environment="PATH=/home/your_username/RDK/venv/bin"
-ExecStart=/home/your_username/RDK/venv/bin/gunicorn --workers 3 --bind unix:RDK.sock -m 007 wsgi:app
+WorkingDirectory=/home/key/RDK
+Environment="PATH=/home/key/RDK/venv/bin"
+ExecStart=/home/key/RDK/venv/bin/gunicorn --workers 3 --bind unix:RDK.sock -m 007 wsgi:app
 
 [Install]
 WantedBy=multi-user.target
@@ -45,11 +45,25 @@ server {
 
     location / {
         include proxy_params;
-        proxy_pass http://unix:/home/your_username/RDK/RDK.sock;
+        proxy_pass http://unix:/home/key/RDK/RDK.sock;
     }
 }
 
 sudo ln -s /etc/nginx/sites-available/RDK /etc/nginx/sites-enabled
 sudo nginx -t
 sudo systemctl restart nginx
+
+sudo rm /etc/nginx/sites-enabled/default
+
+sudo nginx -t
+sudo systemctl restart nginx
+
+sudo chown key:www-data /home/key/RDK/RDK.sock
+sudo chmod 660 /home/key/RDK/RDK.sock
+
+chmod 755 /home/key
+chmod 755 /home/key/RDK
+
+
+
 

@@ -218,8 +218,22 @@ def excel_upload():
 @app.route('/page/<int:page_num>')
 @login_required
 def dynamic_page(page_num):
-    if page_num < 1 or page_num > 12:
+    if page_num < 0 or page_num > 12:
         flash('Page not found!', 'error')
         return redirect(url_for('hasil_data'))
 
     return render_template(f'page{page_num}.html', page_num=page_num)
+
+@app.route('/update-person/<int:id>')
+@login_required
+def update_person(id):
+    # render form to update
+    pass
+
+@app.route('/delete-person/<int:id>', methods=['DELETE'])
+@login_required
+def delete_person(id):
+    person = Person.query.get_or_404(id)
+    db.session.delete(person)
+    db.session.commit()
+    return '', 204

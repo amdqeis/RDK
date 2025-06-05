@@ -14,11 +14,11 @@
         <h2 style="color: #8d6e63; font-size: 2rem;">
             👴 Kelompok usia Lansia
         </h2>
-        <p style="color: #6d4c41;">This is page {{ page_num }} of the data results section</p>
+        <p style="color: #6d4c41;">Lansia adalah individu berusia 60 tahun ke atas</p>
     </div>
     
     <div style="background: linear-gradient(135deg, #fff8e1, #f3e5ab); padding: 2rem; border-radius: 15px; margin-bottom: 2rem;">
-        <h3 style="color: #8d6e63; margin-bottom: 1rem;">📋 Page Content</h3>
+        <h3 style="color: #8d6e63; margin-bottom: 1rem;">📋 Penjelasan Singkat</h3>
         <p style="color: #5d4037;">Laman ini menunjukkan Data Kelompok Usia Lansia</p>
 
         <p style="color: #5d4037; line-height: 1.6;">
@@ -27,18 +27,18 @@
 
         <div style="margin-top: 1.5rem; padding: 1rem; background: rgba(255,255,255,0.7); border-radius: 10px;">
             {% if session.role == 'admin' or session.role == 'superadmin' %}
-                <h4 id="pusCount1" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW 1:</h4>
-                <h4 id="pusCount2" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW 2:</h4>
-                <h4 id="pusCount3" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW 3:</h4>
-                <h4 id="pusCount4" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW 4:</h4>
-                <h4 id="pusCount5" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW 5:</h4>
-                <h4 id="pusCount6" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW 6:</h4>
-                <h4 id="pusCount7" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW 7:</h4>
-                <h4 id="pusCount8" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW 8:</h4>
-                <h4 id="pusCount9" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW 9:</h4>
-                <h4 id="pusCount10" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW 10:</h4>
-                <h4 id="pusCount11" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW 11:</h4>
-                <h4 id="pusCount12" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW 12:</h4>
+                <h4 id="pusCount1" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW 1:</h4>
+                <h4 id="pusCount2" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW 2:</h4>
+                <h4 id="pusCount3" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW 3:</h4>
+                <h4 id="pusCount4" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW 4:</h4>
+                <h4 id="pusCount5" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW 5:</h4>
+                <h4 id="pusCount6" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW 6:</h4>
+                <h4 id="pusCount7" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW 7:</h4>
+                <h4 id="pusCount8" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW 8:</h4>
+                <h4 id="pusCount9" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW 9:</h4>
+                <h4 id="pusCount10" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW 10:</h4>
+                <h4 id="pusCount11" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW 11:</h4>
+                <h4 id="pusCount12" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW 12:</h4>
 
                 <script>
                 fetch('/api/kelompok-usia-lansia')
@@ -48,7 +48,7 @@
                     for (let i = 1; i <= 12; i++) {
                     const el = document.getElementById(`pusCount${i}`);
                     if (el) {
-                        el.textContent = `Banyaknya Keluarga Ibu Hamil RW ${i}: ${counts[i] ?? 0}`;
+                        el.textContent = `Banyaknya Data Lansia RW ${i}: ${counts[i] ?? 0}`;
                     }
                     }
                 })
@@ -58,7 +58,7 @@
                 </script>
 
             {% else %}
-                <h4 id="pusCount" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Keluarga Ibu Hamil RW {{session.role}}:</h4>
+                <h4 id="pusCount" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Lansia RW {{session.role}}:</h4>
                 <script>
                     fetch('/api/kelompok-usia-lansia')
                     .then(res => res.json())
@@ -66,7 +66,7 @@
                         const count = data.recordsTotal?.[0] ?? 0; // Get first item or fallback to 0
                         const el = document.getElementById("pusCount");
                         if (el) {
-                            el.textContent = `Banyaknya Keluarga Ibu Hamil RW {{session.role}}: ${count}`;
+                            el.textContent = `Banyaknya Data Lansia RW {{session.role}}: ${count}`;
                         }
                     })
                     .catch(error => {

@@ -14,11 +14,11 @@
         <h2 style="color: #8d6e63; font-size: 2rem;">
             ♿ Keluarga dengan status Disabilitas
         </h2>
-        <p style="color: #6d4c41;">This is page {{ page_num }} of the data results section</p>
+        <p style="color: #6d4c41;">Data keluarga yang memiliki anggota keluarga dengan status disabilitas</p>
     </div>
     
     <div style="background: linear-gradient(135deg, #fff8e1, #f3e5ab); padding: 2rem; border-radius: 15px; margin-bottom: 2rem;">
-        <h3 style="color: #8d6e63; margin-bottom: 1rem;">📋 Page Content</h3>
+        <h3 style="color: #8d6e63; margin-bottom: 1rem;">📋 Penjelasan Singkat</h3>
         <p style="color: #5d4037;">Laman ini menunjukkan Data Keluarga dengan status disabilitas</p>
 
         <p style="color: #5d4037; line-height: 1.6;">
@@ -92,7 +92,7 @@
             <thead>
             <tr>
                 <th>KK</th>
-                <th>Address</th>
+                <th>Kepala Keluarga</th>
                 <th>RT</th>
                 <th>RW</th>
             </tr>
@@ -110,7 +110,7 @@
                     ajax: '/api/keluarga-disabilitas',
                     columns: [
                     { data: 'kk' },
-                    { data: 'address' },
+                    { data: 'head' },
                     { data: 'rt' },
                     { data: 'rw' }
                     ]

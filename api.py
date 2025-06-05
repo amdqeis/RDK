@@ -1,9 +1,12 @@
 from model import Person, Family
 from flask import jsonify, request, Blueprint
-from sqlalchemy import func, asc, desc, or_
+from sqlalchemy import func, asc, desc, or_, cast, String, and_
+from sqlalchemy.orm import aliased
 from flask_login import login_required, current_user
 
 api_bp = Blueprint('api_bp', __name__)
+
+Head = aliased(Person)
 
 def filterByRole(query, role):
     if role == 'admin' or role == 'superadmin':
@@ -16,6 +19,85 @@ def filterByRole(query, role):
 
     if int(role) >= 1 and int(role) <= 12:
         return query.filter(Family.rw == role), [query.filter(Family.rw == role).count()]
+@api_bp.route('/api/all-data')
+def get_all_data():
+    draw = int(request.args.get('draw', 1))
+    start = int(request.args.get('start', 0))
+    length = int(request.args.get('length', 10))
+    search_value = request.args.get('search[value]', '')
+
+    # Get sorting info
+    order_column_index = request.args.get('order[0][column]')
+    order_direction = request.args.get('order[0][dir]', 'asc')
+    column_name = request.args.get(f'columns[{order_column_index}][data]', 'kk')
+
+    # Base query
+    query = Family.query.join(Family.members)
+
+    # Search logic
+    if search_value:
+        query = query.filter(
+            or_(
+                Family.kk.ilike(f"%{search_value}%"),
+                Family.rt.ilike(f"%{search_value}%"),
+                Family.rw.ilike(f"%{search_value}%"),
+                Person.name.ilike(f"%{search_value}%"),
+            )
+        )
+    
+    # Apply role filter
+    query, total_records = filterByRole(query, current_user.role)
+
+    # Group by Family to avoid row duplication due to JOIN
+    query = query.group_by(Family.id)
+
+    # Sorting logic
+    if column_name == 'head':
+        head_alias = aliased(Person)
+        query = query.join(
+            head_alias,
+            (head_alias.family_id == Family.id) & (head_alias.status == 'Kepala Keluarga')
+        )
+        sort_method = asc if order_direction == 'asc' else desc
+        query = query.order_by(sort_method(head_alias.name))
+    else:
+        sort_column = getattr(Family, column_name, None)
+        if sort_column is not None:
+            sort_method = asc if order_direction == 'asc' else desc
+            query = query.order_by(sort_method(sort_column))
+
+    # Total filtered records
+    records_count = query.count()
+
+    # Apply pagination after grouping
+    records = query.offset(start).limit(length).all()
+
+    data = [
+        {
+            'kk': r.kk,
+            'head': next((m.name for m in r.members if m.status == "Kepala Keluarga"), "Not found"),
+            'rt': r.rt,
+            'rw': r.rw,
+            'members': [
+                {
+                    'id': m.id,
+                    'name': m.name,
+                    'status': m.status,
+                    'dob': m.dob.strftime('%Y-%m-%d') if m.dob else None
+                }
+                for m in r.members
+            ]
+        }
+        for r in records
+    ]
+
+    return jsonify({
+        'draw': draw,
+        'recordsTotal': total_records,
+        'recordsFiltered': records_count,
+        'data': data
+    })
+
 
 @api_bp.route('/api/pus')
 def get_pus():
@@ -35,27 +117,23 @@ def get_pus():
             .filter(
                 Person.status == 'Istri',
                 func.date_part('year', func.age(Person.dob)).between(15, 49)
-            )\
-            .distinct()
+            ).distinct()
 
     # Search logic
     if search_value:
         query = query.filter(
         or_(
             Family.kk.ilike(f"%{search_value}%"),
-            Family.address.ilike(f"%{search_value}%"),
             Family.rt.ilike(f"%{search_value}%"),
             Family.rw.ilike(f"%{search_value}%"),
+            Person.name.ilike(f"%{search_value}%"),
         )
     )
-        
-
+    
     query, total_records = filterByRole(query, current_user.role)
-    for i in total_records:
-        print(i)
-
 
     # Sorting logic
+    
     sort_column = getattr(Family, column_name, None)
     if sort_column is not None:
         sort_method = asc if order_direction == 'asc' else desc
@@ -66,7 +144,7 @@ def get_pus():
     data = [
         {
             'kk': r.kk,
-            'address': r.address,
+            'head': next((m.name for m in r.members if m.status == "Kepala Keluarga"), "Not found"),
             'rt': r.rt,
             'rw': r.rw,
         }
@@ -103,16 +181,15 @@ def get_ibu_hamil():
         query = query.filter(
         or_(
             Family.kk.ilike(f"%{search_value}%"),
-            Family.address.ilike(f"%{search_value}%"),
             Family.rt.ilike(f"%{search_value}%"),
             Family.rw.ilike(f"%{search_value}%"),
+            Person.name.ilike(f"%{search_value}%"),
         )
     )
         
 
     query, total_records = filterByRole(query, current_user.role)
-    for i in total_records:
-        print(i)
+    
 
 
     # Sorting logic
@@ -126,7 +203,7 @@ def get_ibu_hamil():
     data = [
         {
             'kk': r.kk,
-            'address': r.address,
+            'head': next((m.name for m in r.members if m.status == "Kepala Keluarga"), "Not found"),
             'rt': r.rt,
             'rw': r.rw,
         }
@@ -167,16 +244,15 @@ def get_balita():
         query = query.filter(
         or_(
             Family.kk.ilike(f"%{search_value}%"),
-            Family.address.ilike(f"%{search_value}%"),
             Family.rt.ilike(f"%{search_value}%"),
             Family.rw.ilike(f"%{search_value}%"),
+            Person.name.ilike(f"%{search_value}%"),
         )
     )
         
 
     query, total_records = filterByRole(query, current_user.role)
-    for i in total_records:
-        print(i)
+    
 
 
     # Sorting logic
@@ -190,7 +266,7 @@ def get_balita():
     data = [
         {
             'kk': r.kk,
-            'address': r.address,
+            'head': next((m.name for m in r.members if m.status == "Kepala Keluarga"), "Not found"),
             'rt': r.rt,
             'rw': r.rw,
         }
@@ -231,16 +307,15 @@ def get_remaja():
         query = query.filter(
         or_(
             Family.kk.ilike(f"%{search_value}%"),
-            Family.address.ilike(f"%{search_value}%"),
             Family.rt.ilike(f"%{search_value}%"),
             Family.rw.ilike(f"%{search_value}%"),
+            Person.name.ilike(f"%{search_value}%"),
         )
     )
         
 
     query, total_records = filterByRole(query, current_user.role)
-    for i in total_records:
-        print(i)
+    
 
 
     # Sorting logic
@@ -254,7 +329,7 @@ def get_remaja():
     data = [
         {
             'kk': r.kk,
-            'address': r.address,
+            'head': next((m.name for m in r.members if m.status == "Kepala Keluarga"), "Not found"),
             'rt': r.rt,
             'rw': r.rw,
         }
@@ -295,16 +370,15 @@ def get_lansia():
         query = query.filter(
         or_(
             Family.kk.ilike(f"%{search_value}%"),
-            Family.address.ilike(f"%{search_value}%"),
             Family.rt.ilike(f"%{search_value}%"),
             Family.rw.ilike(f"%{search_value}%"),
+            Person.name.ilike(f"%{search_value}%"),
         )
     )
         
 
     query, total_records = filterByRole(query, current_user.role)
-    for i in total_records:
-        print(i)
+    
 
 
     # Sorting logic
@@ -318,7 +392,7 @@ def get_lansia():
     data = [
         {
             'kk': r.kk,
-            'address': r.address,
+            'head': next((m.name for m in r.members if m.status == "Kepala Keluarga"), "Not found"),
             'rt': r.rt,
             'rw': r.rw,
         }
@@ -356,7 +430,7 @@ def get_kelompok_balita():
         query = query.filter(
         or_(
             Person.name.ilike(f"%{search_value}%"),
-            Person.dob.ilike(f"%{search_value}%"),
+            cast(Person.dob, String).ilike(f"%{search_value}%"),
             Person.gender.ilike(f"%{search_value}%"),
             Person.disability.ilike(f"%{search_value}%"),
             Person.pendidikan.ilike(f"%{search_value}%"),
@@ -365,8 +439,7 @@ def get_kelompok_balita():
         
 
     query, total_records = filterByRole(query.join(Person.family), current_user.role)
-    for i in total_records:
-        print(i)
+    
 
 
     # Sorting logic
@@ -428,8 +501,7 @@ def get_kelompok_remaja():
         
 
     query, total_records = filterByRole(query.join(Person.family), current_user.role)
-    for i in total_records:
-        print(i)
+    
 
 
     # Sorting logic
@@ -492,8 +564,7 @@ def get_kelompok_usia_subur():
         
 
     query, total_records = filterByRole(query.join(Person.family), current_user.role)
-    for i in total_records:
-        print(i)
+    
 
 
     # Sorting logic
@@ -555,8 +626,7 @@ def get_kelompok_usia_lansia():
         
 
     query, total_records = filterByRole(query.join(Person.family), current_user.role)
-    for i in total_records:
-        print(i)
+    
 
 
     # Sorting logic
@@ -590,7 +660,72 @@ def get_kelompok_usia_lansia():
     
 @api_bp.route('/api/kelompok-kb')
 def get_kelompok_kb():
-    pass
+    draw = int(request.args.get('draw', 1))
+    start = int(request.args.get('start', 0))
+    length = int(request.args.get('length', 10))
+    search_value = request.args.get('search[value]', '')
+
+    # Get sorting info
+    order_column_index = request.args.get('order[0][column]')
+    order_direction = request.args.get('order[0][dir]', 'asc')
+    column_name = request.args.get(f'columns[{order_column_index}][data]', 'kk')
+
+    # Base query
+    query = Family.query
+
+    # Search logic
+    if search_value:
+        query = query.filter(
+        or_(
+            Family.kk.ilike(f"%{search_value}%"),
+            Person.name.ilike(f"%{search_value}%"),
+            Family.rt.ilike(f"%{search_value}%"),
+            Family.rw.ilike(f"%{search_value}%"),
+        )
+    )
+    
+    if current_user.role != 'admin' and current_user.role != 'superadmin':
+        query = query.filter(Family.rw == current_user.role)
+
+    Kb_tradisional = query.filter(Family.kb=='KB Tradisional').count()
+    Kondom = query.filter(Family.kb=='Kondom').count()
+    Pil = query.filter(Family.kb=='Pil').count()
+    Suntik = query.filter(Family.kb=='Suntik').count()
+    Implan = query.filter(Family.kb=='Implan').count()
+    Iud = query.filter(Family.kb=='Iud').count()
+    Mow = query.filter(Family.kb=='Mow').count()
+    Mop = query.filter(Family.kb=='Mop').count()
+
+    total_records = [0, Kb_tradisional, Kondom, Pil, Suntik, Implan, Iud, Mow, Mop]
+
+
+    # Sorting logic
+    sort_column = getattr(Family, column_name, None)
+    if sort_column is not None:
+        sort_method = asc if order_direction == 'asc' else desc
+        query = query.order_by(sort_method(sort_column))
+
+    records = query.offset(start).limit(length).all()
+
+    data = [
+        {
+            'kk': r.kk,
+            'head': next((m.name for m in r.members if m.status == "Kepala Keluarga"), "Not found"),
+            'rt': r.rt,
+            'rw': r.rw,
+        }
+        for r in records
+    ]
+
+    records_count = query.count()
+    print(total_records)
+    
+    return jsonify({
+        'draw': draw,
+        'recordsTotal': total_records,
+        'recordsFiltered': records_count,
+        'data': data
+    })
 
 @api_bp.route('/api/keluarga-disabilitas')
 def get_keluarga_disabilitas():
@@ -612,7 +747,7 @@ def get_keluarga_disabilitas():
         query = query.filter(
         or_(
             Family.kk.ilike(f"%{search_value}%"),
-            Family.address.ilike(f"%{search_value}%"),
+            Person.name.ilike(f"%{search_value}%"),
             Family.rt.ilike(f"%{search_value}%"),
             Family.rw.ilike(f"%{search_value}%"),
         )
@@ -620,8 +755,7 @@ def get_keluarga_disabilitas():
         
 
     query, total_records = filterByRole(query, current_user.role)
-    for i in total_records:
-        print(i)
+    
 
 
     # Sorting logic
@@ -635,7 +769,7 @@ def get_keluarga_disabilitas():
     data = [
         {
             'kk': r.kk,
-            'address': r.address,
+            'head': next((m.name for m in r.members if m.status == "Kepala Keluarga"), "Not found"),
             'rt': r.rt,
             'rw': r.rw,
         }
@@ -672,7 +806,7 @@ def get_keluarga_putus_sekolah():
         query = query.filter(
         or_(
             Family.kk.ilike(f"%{search_value}%"),
-            Family.address.ilike(f"%{search_value}%"),
+            Person.name.ilike(f"%{search_value}%"),
             Family.rt.ilike(f"%{search_value}%"),
             Family.rw.ilike(f"%{search_value}%"),
         )
@@ -680,8 +814,7 @@ def get_keluarga_putus_sekolah():
         
 
     query, total_records = filterByRole(query, current_user.role)
-    for i in total_records:
-        print(i)
+    
 
 
     # Sorting logic
@@ -695,7 +828,7 @@ def get_keluarga_putus_sekolah():
     data = [
         {
             'kk': r.kk,
-            'address': r.address,
+            'head': next((m.name for m in r.members if m.status == "Kepala Keluarga"), "Not found"),
             'rt': r.rt,
             'rw': r.rw,
         }
@@ -711,3 +844,4 @@ def get_keluarga_putus_sekolah():
         'recordsFiltered': records_count,
         'data': data
     })
+    

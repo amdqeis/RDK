@@ -692,9 +692,9 @@ def get_kelompok_kb():
     Pil = query.filter(Family.kb=='Pil').count()
     Suntik = query.filter(Family.kb=='Suntik').count()
     Implan = query.filter(Family.kb=='Implan').count()
-    Iud = query.filter(Family.kb=='Iud').count()
-    Mow = query.filter(Family.kb=='Mow').count()
-    Mop = query.filter(Family.kb=='Mop').count()
+    Iud = query.filter(Family.kb=='IUD').count()
+    Mow = query.filter(Family.kb=='MOW').count()
+    Mop = query.filter(Family.kb=='MOP').count()
 
     total_records = [0, Kb_tradisional, Kondom, Pil, Suntik, Implan, Iud, Mow, Mop]
 

@@ -116,7 +116,27 @@ def manual_input():
                 pendidikan=data['istri-pendidikan']
             )
             family_members.append(istri)
+            
+        for i in range(1, 6):
+            if data.get(f'anak-nama-{i}') and data.get(f'anak-nik-{i}') and data.get(f'anak-dob-{i}'):
+                anak = Person(
+                    name=data[f'anak-nama-{i}'],
+                    nik=data[f'anak-nik-{i}'],
+                    dob=data[f'anak-dob-{i}'],
+                    gender=data[f'anak-gender-{i}'],
+                    status='Anak',
+                    family_id=data['kk'],  # safe now that family is inserted
+                    disability=data[f'anak-disability-{i}'],
+                    pendidikan=data[f'anak-pendidikan-{i}']
+                )
+                family_members.append(anak)
 
+        for i in family_members:
+            if i.disability:
+                temp_family.disability = True
+            if i.pendidikan == 'Tidak Sekolah':
+                temp_family.putus_sekolah = True
+        
         db.session.add_all(family_members)
         db.session.commit()
         flash('Data saved successfully!', 'success')

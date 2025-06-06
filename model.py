@@ -47,14 +47,25 @@ with app.app_context():
     
     # Create a default user if none exists
     if not User.query.first():
+        all_user = []
+        
         default_user = User(
             username='admin',
             password=bcrypt.generate_password_hash('admin123').decode('utf-8'),
             role = 'superadmin'
         )
+        # Add default user to the list
+        all_user.append(default_user)
         
-        
-        db.session.add(default_user)
+        for i in range(1, 13):
+            user = User(
+                username=f'rw{i}',
+                password=bcrypt.generate_password_hash(f'rw{i}').decode('utf-8'),
+                role='{}'.format(i).zfill(2)  # Format as 'rw01', 'rw02', etc.
+            )
+            all_user.append(user)
+
+        db.session.add_all(all_user)
         db.session.commit()
         print("Default user created: admin/admin123")
     

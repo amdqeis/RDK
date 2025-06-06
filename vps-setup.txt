@@ -5,7 +5,7 @@ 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
 sudo apt update && sudo apt upgrade -y
 sudo apt install python3-pip python3-venv nginx -y
 git config --global credential.helper store
-(git pull)
+git clone https://github.com/Azriel1605/RDK.git
 
 cd ~/RDK
 python3 -m venv venv
@@ -41,7 +41,7 @@ sudo nano /etc/nginx/sites-available/RDK
 
 server {
     listen 80;
-    server_name yourdomain.com;
+    server_name _;
 
     location / {
         include proxy_params;

@@ -42,9 +42,9 @@ with app.app_context():
         temp_family = Family(
             kk=kk,
             address=fake.address(),
-            rt=str(random.randint(1, 10)).zfill(2),
-            rw=str(random.randint(1, 10)).zfill(2),
-            kb=random.choice(['KB Aktif', 'KB Tidak Aktif']),
+            rt=str(random.randint(1, 12)).zfill(2),
+            rw=str(random.randint(1, 12)).zfill(2),
+            kb=random.choice(['KB Tradisional', 'Kondom', 'Pil', 'Suntik', 'Implan', 'IUD', 'MOW', 'MOP']),
             status_hamil=random.choice([True, False])
         )
         db.session.add(temp_family)
@@ -61,8 +61,8 @@ with app.app_context():
                 nik=generate_nik(),
                 dob=fake.date_between(start_date='-60y', end_date='-1y'),
                 gender=random.choice(['Laki-laki', 'Perempuan']),
-                disability=random.choice(['', 'Tuna netra', 'Tuna rungu', 'Tuna daksa']),
-                pendidikan=random.choice(['SD', 'SMP', 'SMA', 'D3', 'S1', 'S2', 'Tidak Sekolah']),
+                disability=random.choice(['Tidak', 'Netra', 'Rungu', 'Wicara', 'Daksa', 'Intelektual', 'Psikososial', 'Ganda']),
+                pendidikan=random.choice(['SD', 'SMP', 'SMA', 'D3', 'S1', 'S2', 'Putus Sekolah']),
                 family_id=kk  # safe now that family is inserted
             )
             

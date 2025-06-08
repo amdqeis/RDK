@@ -244,16 +244,55 @@ def dynamic_page(page_num):
 
     return render_template(f'page{page_num}.html', page_num=page_num)
 
-@app.route('/update-person/<int:id>')
+@app.route('/update-person/<int:id>', methods=['GET', 'POST'])
 @login_required
 def update_person(id):
-    # render form to update
-    pass
+    person = Person.query.get_or_404(id)
+    if request.method == 'POST':
+        # Update person details
+        print(request.form.to_dict())
+        person.name = request.form.get('name')
+        person.nik = request.form.get('nik')
+        person.dob = request.form.get('dob')
+        person.gender = request.form.get('gender')
+        person.disability = request.form.get('disability')
+        person.pendidikan = request.form.get('pendidikan')
+        person.status = request.form.get('hubungan')
+        db.session.commit()
+        flash('Person updated successfully!', 'success')
+        return redirect(url_for('dynamic_page', page_num=0))
+    return render_template('update_person.html', person=person)
 
 @app.route('/delete-person/<int:id>', methods=['DELETE'])
 @login_required
 def delete_person(id):
     person = Person.query.get_or_404(id)
     db.session.delete(person)
+    db.session.commit()
+    return '', 204
+
+@app.route('/update-family/<int:id>', methods=['GET', 'POST'])
+@login_required
+def update_family(id):
+    family = Family.query.get_or_404(id)
+    head = Person.query.filter_by(family_id=family.kk, status='Kepala Keluarga').first()
+    if request.method == 'POST':
+        family.kk = request.form.get('kk')
+        family.address = request.form.get('alamat')
+        family.rt = request.form.get('rt', 0).zfill(2)
+        family.rw = request.form.get('rw', 0).zfill(2)
+        family.kb = request.form.get('kb')
+        family.status_hamil = True if request.form.get('status_hamil') == "ya" else False
+
+        db.session.commit()
+        flash('Family updated successfully!', 'success')
+        return redirect(url_for('dynamic_page', page_num=0))
+    return render_template('update_family.html', family=family, head=head)
+
+@app.route('/delete-family/<int:id>', methods=['DELETE'])
+@login_required
+def delete_family(id):
+    family = Family.query.get_or_404(id)
+    db.session.delete(family)
     db.session.commit()
     return '', 204

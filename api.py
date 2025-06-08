@@ -74,6 +74,7 @@ def get_all_data():
 
     data = [
         {
+            'id': r.id,
             'kk': r.kk,
             'head': next((m.name for m in r.members if m.status == "Kepala Keluarga"), "Not found"),
             'rt': r.rt,

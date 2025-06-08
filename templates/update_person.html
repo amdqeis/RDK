@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block title %}Manual Input - Flask Warm App{% endblock %}
+
+{% block content %}
+<div style="max-width: 600px; margin: 0 auto;">
+    <form method="POST" action="{{ url_for('update_person', id=person.id) }}" style="margin-top: 2rem;">
+        <!-- Anggota Keluarga 1 -->
+        <div class="card">
+            <div class="text-center" style="margin-bottom: 2rem;">
+                <h2 style="color: #8d6e63; font-size: 2rem;">✍️ Update Data Anggota Keluarga</h2>
+                <p style="color: #6d4c41;">Fill in the form below to update data</p>
+            </div>
+
+            <div class="form-group">
+                <label for="name" class="form-label">👤 Nama Anggota Keluarga</label>
+                <input type="text" name="name" class="form-control" value="{{ person.name }}">
+            </div>
+            <div class="form-group">
+                <label for="relationship" class="form-label">👪 Hubungan Keluarga</label>
+                <select name="hubungan" class="form-control">
+                    <option value="">-- Pilih Hubungan Keluarga --</option>
+                    <option value="Kepala Keluarga" {% if person.status == 'Kepala Keluarga' %}selected{% endif %}>Kepala Keluarga</option>
+                    <option value="Istri" {% if person.status == 'Istri' %}selected{% endif %}>Istri</option>
+                    <option value="Anak" {% if person.status == 'Anak' %}selected{% endif %}>Anak</option>
+                </select>
+            <div class="form-group">
+                <label for="gender" class="form-label">🚻 Jenis Kelamin</label>
+                <select name="gender" class="form-control">
+                    <option value="">-- Pilih Jenis Kelamin --</option>
+                    <option value="Laki-laki" {% if person.gender == 'Laki-laki' %}selected{% endif %}>Laki-laki</option>
+                    <option value="Perempuan" {% if person.gender == 'Perempuan' %}selected{% endif %}>Perempuan</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="email" class="form-label">🪪 NIK</label>
+                <input type="text" name="nik" class="form-control" value="{{ person.nik }}">
+            </div>
+
+            <div class="form-group">
+                <label for="phone" class="form-label">📅 Tanggal Lahir</label>
+                <input type="date" name="dob" class="form-control" value="{{ person.dob }}">
+            </div>
+
+            <div class="form-group">
+                <label for="statusDisabilitas" class="form-label">♿ Status Disabilitas</label>
+                <select name="disability" class="form-control">
+                    <option value="">-- Pilih Status --</option>
+                    <option value="Tidak" {% if person.disability == 'Tidak' %}selected{% endif %}>Tidak</option>
+                    <option value="Netra" {% if person.disability == 'Netra' %}selected{% endif %}>Disabilitas Netra</option>
+                    <option value="Rungu" {% if person.disability == 'Rungu' %}selected{% endif %}>Disabilitas Rungu</option>
+                    <option value="Wicara" {% if person.disability == 'Wicara' %}selected{% endif %}>Disabilitas Wicara</option>
+                    <option value="Daksa" {% if person.disability == 'Daksa' %}selected{% endif %}>Disabilitas Daksa</option>
+                    <option value="Intelektual" {% if person.disability == 'Intelektual' %}selected{% endif %}>Disabilitas Intelektual</option>
+                    <option value="Psikososial" {% if person.disability == 'Psikososial' %}selected{% endif %}>Disabilitas Psikososial</option>
+                    <option value="Ganda" {% if person.disability == 'Ganda' %}selected{% endif %}>Disabilitas Ganda</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="pendidikanTerakhir" class="form-label">🎓 Status Pendidikan Terakhir</label>
+                <select name="pendidikan" class="form-control">
+                    <option value="">-- Pilih Pendidikan Terakhir --</option>
+                    <option value="Putus Sekolah" {% if person.pendidikan == 'Putus Sekolah' %}selected{% endif %}>Putus Sekolah</option>
+                    <option value="SD" {% if person.pendidikan == 'SD' %}selected{% endif %}>SD</option>
+                    <option value="SMP" {% if person.pendidikan == 'SMP' %}selected{% endif %}>SMP</option>
+                    <option value="SMA" {% if person.pendidikan == 'SMA' %}selected{% endif %}>SMA</option>
+                    <option value="S1" {% if person.pendidikan == 'S1' %}selected{% endif %}>S1</option>
+                    <option value="S2" {% if person.pendidikan == 'S2' %}selected{% endif %}>S2</option>
+                    <option value="S3" {% if person.pendidikan == 'S3' %}selected{% endif %}>S3</option>
+                </select>
+            </div>
+
+            <div style="display: flex; gap: 1rem; margin-top: 2rem;">
+                <button type="submit" class="btn btn-primary" style="flex: 1;">💾 Save Data</button>
+                <a href="{{ url_for('dynamic_page', page_num=0) }}" class="btn" style="flex: 1; text-align: center;">↩️ Back</a>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}

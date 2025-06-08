@@ -62,7 +62,7 @@ with app.app_context():
                 dob=fake.date_between(start_date='-60y', end_date='-1y'),
                 gender=random.choice(['Laki-laki', 'Perempuan']),
                 disability=random.choice(['Tidak', 'Netra', 'Rungu', 'Wicara', 'Daksa', 'Intelektual', 'Psikososial', 'Ganda']),
-                pendidikan=random.choice(['SD', 'SMP', 'SMA', 'D3', 'S1', 'S2', 'Putus Sekolah']),
+                pendidikan=random.choice(['SD', 'SMP', 'SMA', 'S1', 'S2', 'Putus Sekolah']),
                 family_id=kk  # safe now that family is inserted
             )
             

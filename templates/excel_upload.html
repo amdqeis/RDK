@@ -18,9 +18,16 @@
                 <li>Maximum file size: 16MB</li>
                 <li>First row should contain column headers</li>
                 <li>
-                <a href="https://drive.google.com/uc?export=download&id=1zJ5V3SuUYV1q_y-OosYsVjCrnAUFBw-D" download>
+                {% if session.role == 'admin' or session.role == 'superadmin' %}
+                <a href="{{ url_for('download_file', filename='Form_Data_Keluarga_admin.xlsx') }}">
                     Click here to download the file
                 </a>
+                {% else %}
+                <a href="{{ url_for('download_file', filename='Form_Data_Keluarga_RW' ~ session.role ~ '.xlsx') }}">
+                    Click here to download the file
+                </a>
+
+                {% endif %}
                 </li>
 
             </ul>

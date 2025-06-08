@@ -68,7 +68,11 @@
             
             <div class="form-group">
                 <label for="phone" class="form-label">🏠 RW</label>
+                {% if session.role == 'admin' or session.role == 'superadmin' %}
                 <input type="text" name="rw" class="form-control" required>
+                {% else %}
+                <input type="text" name="rw" class="form-control" value="{{ session.role }}" readonly>
+                {% endif %}
             </div>
             
             <div class="form-group">

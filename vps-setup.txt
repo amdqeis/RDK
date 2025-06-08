@@ -64,6 +64,9 @@ sudo chmod 660 /home/key/RDK/RDK.sock
 chmod 755 /home/key
 chmod 755 /home/key/RDK
 
+sudo certbot --nginx -d cipamokolandataku.com -d www.cipamokolandataku.com
+
+
 
 
 

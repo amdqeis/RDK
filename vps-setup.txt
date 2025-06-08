@@ -66,6 +66,9 @@ chmod 755 /home/key/RDK
 
 sudo certbot --nginx -d cipamokolandataku.com -d www.cipamokolandataku.com
 
+sudo systemctl restart RDK
+
+
 
 
 

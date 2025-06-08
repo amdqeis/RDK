@@ -121,18 +121,19 @@
 
         <div style="margin-top: 1.5rem; padding: 1rem; background: rgba(255,255,255,0.7); border-radius: 10px;">
             {% if session.role == 'admin' or session.role == 'superadmin' %}
-                <h4 id="pusCount1" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga RW 1:</h4>
-                <h4 id="pusCount2" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga RW 2:</h4>
-                <h4 id="pusCount3" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga RW 3:</h4>
-                <h4 id="pusCount4" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga RW 4:</h4>
-                <h4 id="pusCount5" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga RW 5:</h4>
-                <h4 id="pusCount6" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga RW 6:</h4>
-                <h4 id="pusCount7" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga RW 7:</h4>
-                <h4 id="pusCount8" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga RW 8:</h4>
-                <h4 id="pusCount9" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga RW 9:</h4>
-                <h4 id="pusCount10" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga RW 10:</h4>
-                <h4 id="pusCount11" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga RW 11:</h4>
-                <h4 id="pusCount12" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga RW 12:</h4>
+                <h4 id="pusCount" style="color: #6d4c41; margin-bottom: 0.5rem;">Banyaknya Data Anggota Keluarga</h4>
+                <h4 id="pusCount1" style="color: #6d4c41; margin-bottom: 0.5rem;">RW 1:</h4>
+                <h4 id="pusCount2" style="color: #6d4c41; margin-bottom: 0.5rem;">RW 2:</h4>
+                <h4 id="pusCount3" style="color: #6d4c41; margin-bottom: 0.5rem;">RW 3:</h4>
+                <h4 id="pusCount4" style="color: #6d4c41; margin-bottom: 0.5rem;">RW 4:</h4>
+                <h4 id="pusCount5" style="color: #6d4c41; margin-bottom: 0.5rem;">RW 5:</h4>
+                <h4 id="pusCount6" style="color: #6d4c41; margin-bottom: 0.5rem;">RW 6:</h4>
+                <h4 id="pusCount7" style="color: #6d4c41; margin-bottom: 0.5rem;">RW 7:</h4>
+                <h4 id="pusCount8" style="color: #6d4c41; margin-bottom: 0.5rem;">RW 8:</h4>
+                <h4 id="pusCount9" style="color: #6d4c41; margin-bottom: 0.5rem;">RW 9:</h4>
+                <h4 id="pusCount10" style="color: #6d4c41; margin-bottom: 0.5rem;">RW 10:</h4>
+                <h4 id="pusCount11" style="color: #6d4c41; margin-bottom: 0.5rem;">RW 11:</h4>
+                <h4 id="pusCount12" style="color: #6d4c41; margin-bottom: 0.5rem;">RW 12:</h4>
                 
                 <script>
                 fetch('/api/all-data')
@@ -142,7 +143,7 @@
                     for (let i = 1; i <= 12; i++) {
                     const el = document.getElementById(`pusCount${i}`);
                     if (el) {
-                        el.textContent = `Banyaknya Data Anggota Keluarga RW ${i}: ${counts[i] ?? 0}`;
+                        el.textContent = `RW ${i}: ${counts[i] ?? 0}`;
                     }
                     }
                 })

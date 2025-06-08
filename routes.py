@@ -1,11 +1,13 @@
 from app import app, bcrypt, db
-from flask import render_template, request, flash, session, redirect, url_for, jsonify
+from flask import render_template, request, flash, session, redirect, url_for, jsonify, abort, send_from_directory
 from model import User, Family, Person
 from sqlalchemy import func, asc, desc, or_, exc
 from flask_login import login_required, current_user, login_user, logout_user
 from api import api_bp
 import pandas as pd
 from io import BytesIO
+import os
+
 
 
 # Register the API blueprint
@@ -296,3 +298,11 @@ def delete_family(id):
     db.session.delete(family)
     db.session.commit()
     return '', 204
+
+@app.route('/download/<filename>')
+def download_file(filename):
+    folder_path = os.path.join(app.root_path, 'file')
+    try:
+        return send_from_directory(folder_path, filename, as_attachment=True)
+    except FileNotFoundError:
+        abort(404)

@@ -50,23 +50,41 @@ with app.app_context():
         all_user = []
         
         default_user = User(
-            username='admin',
-            password=bcrypt.generate_password_hash('admin123').decode('utf-8'),
+            username='kelurahan',
+            password=bcrypt.generate_password_hash('grG7DVlj').decode('utf-8'),
             role = 'superadmin'
+        )
+        
+        key = User(
+            username='Key',
+            password=bcrypt.generate_password_hash('Ra_sy6a7e2').decode('utf-8'),
+            role='superadmin'  # Default role for admin
         )
         # Add default user to the list
         all_user.append(default_user)
-        
+        all_user.append(key)
+
+        listpw = ['8Q9eh2ZK',
+                   'cxa2U3kV',
+                   'vFe8UyWc',
+                   'Ubg6bL09',
+                   'rwMxsab2',
+                   'mtcRqqQ6',
+                   'bk4aTOQ2',
+                   'uo49JF48',
+                   'f2BnjcCH',
+                   'q8Wl65LY',
+                   'nC6rBCmE',
+                   'Rd8eN7iA'
+]
         for i in range(1, 13):
             user = User(
-                username=f'rw{i}',
-                password=bcrypt.generate_password_hash(f'rw{i}').decode('utf-8'),
+                username=f'RW{i}',
+                password=bcrypt.generate_password_hash(listpw[i-1]).decode('utf-8'),
                 role='{}'.format(i).zfill(2)  # Format as 'rw01', 'rw02', etc.
             )
             all_user.append(user)
 
         db.session.add_all(all_user)
         db.session.commit()
-        print("Default user created: admin/admin123")
-    
-    
+        print("Default user created: kelurahan/grG7DVlj")

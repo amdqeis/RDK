@@ -1,31 +1,12 @@
-import random
-import string
+from app import db, bcrypt, app
+from model import User
 
-def generate_password(length=8):
-    if length < 4:
-        raise ValueError("Password length should be at least 4 characters")
+with app.app_context():
+    key = User(
+        username='admin',
+        password=bcrypt.generate_password_hash('admin123').decode('utf-8'),
+        role='superadmin'  # Default role for admin
+    )
 
-    # Character sets
-    lowercase = string.ascii_lowercase
-    uppercase = string.ascii_uppercase
-    digits = string.digits
-
-    # Ensure at least one from each type
-    password = [
-        random.choice(lowercase),
-        random.choice(uppercase),
-        random.choice(digits)
-    ]
-
-    # Fill the rest with mixed characters
-    all_chars = lowercase + uppercase + digits
-    password += random.choices(all_chars, k=length - len(password))
-
-    # Shuffle to prevent predictable positions
-    random.shuffle(password)
-
-    return ''.join(password)
-
-# Example usage
-for i in range(13):
-    print(generate_password(8))
+    db.session.add(key)
+    db.session.commit()

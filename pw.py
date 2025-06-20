@@ -27,5 +27,5 @@ def generate_password(length=8):
     return ''.join(password)
 
 # Example usage
-for i in range(11):
-    print("Generated password:", generate_password(12))
+for i in range(13):
+    print(generate_password(8))

@@ -204,6 +204,9 @@ def excel_upload():
             for i, d in enumerate(data):
                 
                 if pd.isna(d[0]) or pd.isna(d[2]) or pd.isna(d[3]):
+                    if i == 0: ## JIka kepala Keluarga
+                        flash("DATA GAGAL DI-INPUT! Kepala Keluarga harus memiliki nama, NIK, dan Tanggal Lahir", 'error')
+                        return redirect(request.url)
                     flash(f'DATA KE {i+1} tidak berhasil di-input', 'error')
                     continue
                 

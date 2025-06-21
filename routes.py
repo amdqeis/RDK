@@ -130,16 +130,16 @@ def manual_input():
             family_members.append(istri)
             
         for i in range(1, 6):
-            if data.get(f'anak-nama-{i}') and data.get(f'anak-nik-{i}') and data.get(f'anak-dob-{i}'):
+            if data.get(f'anggota{i}-nama') and data.get(f'anggota{i}-nik') and data.get(f'anggota{i}-dob'):
                 anak = Person(
-                    name=data[f'anak-nama-{i}'],
-                    nik=data[f'anak-nik-{i}'],
-                    dob=data[f'anak-dob-{i}'],
-                    gender=data[f'anak-gender-{i}'],
+                    name=data[f'anggota{i}-nama'],
+                    nik=data[f'anggota{i}-nik'],
+                    dob=data[f'anggota{i}-dob'],
+                    gender=data[f'anggota{i}-gender'],
                     status='Anak',
                     family_id=data['kk'],  # safe now that family is inserted
-                    disability=data[f'anak-disability-{i}'],
-                    pendidikan=data[f'anak-pendidikan-{i}']
+                    disability=data[f'anggota{i}-disability'],
+                    pendidikan=data[f'anggota{i}-pendidikan']
                 )
                 family_members.append(anak)
 

@@ -67,7 +67,6 @@ def input_data():
 def manual_input():
     if request.method == 'POST':
         data = request.form.to_dict()
-        print(data)
         
         if data['rw'] == '':
             flash('RW Harus Terisi!', 'error')
@@ -200,16 +199,21 @@ def excel_upload():
             family_members = []
             
             data = data = [df.iloc[i:i+6].values.tolist() for i in range(4, 52, 6)]
-            # print(pd.isna(data[-1][0]))
             for i, d in enumerate(data):
-                
-                if pd.isna(d[0]) or pd.isna(d[2]) or pd.isna(d[3]):
+                tidak_terisi = any(pd.isna(item) for item in d)
+                terisi = any(not pd.isna(item) for item in d)
+
+                if terisi and tidak_terisi:
                     if i == 0: ## JIka kepala Keluarga
-                        flash("DATA GAGAL DI-INPUT! Kepala Keluarga harus memiliki nama, NIK, dan Tanggal Lahir", 'error')
+                        flash("DATA GAGAL DI-INPUT! Data Kepala Keluarga Harus Lengkap", 'error')
                         return redirect(request.url)
-                    flash(f'DATA KE {i+1} tidak berhasil di-input', 'error')
-                    continue
-                
+                    if i == 1: ## Jika istri
+                        flash("DATA GAGAL DI-INPUT! Data Istri Harus Lengkap", 'error')
+                        return redirect(request.url)
+                    flash(f'DATA GAGAL DI-INPUT! Data Anggota Keluarga ke-{i+1} Harus Lengkap', 'error')
+                    return redirect(request.url)
+                if tidak_terisi:continue
+                    
                 person = Person(
                     name=d[0],
                     nik=d[1],
@@ -263,7 +267,6 @@ def update_person(id):
     person = Person.query.get_or_404(id)
     if request.method == 'POST':
         # Update person details
-        print(request.form.to_dict())
         person.name = request.form.get('name')
         person.nik = request.form.get('nik')
         person.dob = request.form.get('dob')
@@ -306,6 +309,9 @@ def update_family(id):
 @login_required
 def delete_family(id):
     family = Family.query.get_or_404(id)
+    persons = Person.query.filter_by(family_id=family.kk).all()
+    for person in persons:
+        db.session.delete(person)
     db.session.delete(family)
     db.session.commit()
     return '', 204

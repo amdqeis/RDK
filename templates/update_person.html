@@ -63,6 +63,7 @@
                 <select name="pendidikan" class="form-control">
                     <option value="">-- Pilih Pendidikan Terakhir --</option>
                     <option value="Putus Sekolah" {% if person.pendidikan == 'Putus Sekolah' %}selected{% endif %}>Putus Sekolah</option>
+                    <option value="Belum Sekolah" {% if person.pendidikan == 'Belum Sekolah' %}selected{% endif %}>Belum Sekolah</option>
                     <option value="SD" {% if person.pendidikan == 'SD' %}selected{% endif %}>SD</option>
                     <option value="SMP" {% if person.pendidikan == 'SMP' %}selected{% endif %}>SMP</option>
                     <option value="SMA" {% if person.pendidikan == 'SMA' %}selected{% endif %}>SMA</option>

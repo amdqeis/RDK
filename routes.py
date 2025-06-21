@@ -136,7 +136,7 @@ def manual_input():
         for i in family_members:
             if i.disability:
                 temp_family.disability = True
-            if i.pendidikan == 'Tidak Sekolah':
+            if i.pendidikan == 'Putus Sekolah':
                 temp_family.putus_sekolah = True
         
         db.session.add_all(family_members)

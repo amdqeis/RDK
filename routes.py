@@ -27,7 +27,7 @@ def handle_db_exceptions(error):
 def handle_integrity_error(error):
     db.session.rollback()
     if isinstance(error.orig, UniqueViolation):
-        flash('Data sudah terdaftar!', 'error')
+        flash('GAGAL MENAMBHAKAN DATA. Data sudah terdaftar!', 'error')
     else:
         flash('Database error occurred!', 'error')
     return redirect(request.url)

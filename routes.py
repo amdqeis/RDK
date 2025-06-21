@@ -2,11 +2,13 @@ from app import app, bcrypt, db
 from flask import render_template, request, flash, session, redirect, url_for, jsonify, abort, send_from_directory
 from model import User, Family, Person
 from sqlalchemy import func, asc, desc, or_, exc
+from sqlalchemy.exc import IntegrityError
 from flask_login import login_required, current_user, login_user, logout_user
 from api import api_bp
-import pandas as pd
 from io import BytesIO
+from psycopg2.errors import UniqueViolation
 import os
+import pandas as pd
 
 
 
@@ -20,6 +22,15 @@ def handle_db_exceptions(error):
     db.session.rollback()
     
     return f'{error}'
+# Error Handlers
+@app.errorhandler(IntegrityError)
+def handle_integrity_error(error):
+    db.session.rollback()
+    if isinstance(error.orig, UniqueViolation):
+        flash('Data sudah terdaftar!', 'error')
+    else:
+        flash('Database error occurred!', 'error')
+    return redirect(request.url)
 
 # Routes
 @app.route('/')

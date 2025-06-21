@@ -175,6 +175,14 @@ def excel_upload():
                 flash('KK Harus Terisi!', 'error')
                 return redirect(request.url)
             
+            if pd.isna(kb):
+                flash('KB Harus Terisi!', 'error')
+                return redirect(request.url)
+            
+            if pd.isna(hamil):
+                flash('Hamil Harus Terisi!', 'error')
+                return redirect(request.url)
+
             temp_family = Family(
                 kk=kk,
                 address=alamat,

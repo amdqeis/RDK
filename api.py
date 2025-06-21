@@ -3,6 +3,7 @@ from flask import jsonify, request, Blueprint
 from sqlalchemy import func, asc, desc, or_, cast, String, and_
 from sqlalchemy.orm import aliased
 from flask_login import login_required, current_user
+from datetime import datetime
 
 api_bp = Blueprint('api_bp', __name__)
 
@@ -454,7 +455,7 @@ def get_kelompok_balita():
     data = [
         {
             'nama': r.name,
-            'tanggal lahir': r.dob,
+            'tanggal lahir': datetime.strftime(r.dob, '%Y-%m-%d') if r.dob else None,
             'gender': r.gender,
             'disability': r.disability,
             'pendidikan': r.pendidikan
@@ -516,7 +517,7 @@ def get_kelompok_remaja():
     data = [
         {
             'nama': r.name,
-            'tanggal lahir': r.dob,
+            'tanggal lahir': datetime.strftime(r.dob, '%Y-%m-%d') if r.dob else None,
             'gender': r.gender,
             'disability': r.disability,
             'pendidikan': r.pendidikan
@@ -579,7 +580,7 @@ def get_kelompok_usia_subur():
     data = [
         {
             'nama': r.name,
-            'tanggal lahir': r.dob,
+            'tanggal lahir': datetime.strftime(r.dob, '%Y-%m-%d') if r.dob else None,
             'gender': r.gender,
             'disability': r.disability,
             'pendidikan': r.pendidikan
@@ -641,7 +642,7 @@ def get_kelompok_usia_lansia():
     data = [
         {
             'nama': r.name,
-            'tanggal lahir': r.dob,
+            'tanggal lahir': datetime.strftime(r.dob, '%Y-%m-%d') if r.dob else None,
             'gender': r.gender,
             'disability': r.disability,
             'pendidikan': r.pendidikan

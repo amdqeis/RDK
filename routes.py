@@ -296,6 +296,9 @@ def delete_person(id):
     person = Person.query.get_or_404(id)
     db.session.delete(person)
     db.session.commit()
+    
+    
+    
     return '', 204
 
 @app.route('/update-family/<int:id>', methods=['GET', 'POST'])

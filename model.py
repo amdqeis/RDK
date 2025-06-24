@@ -1,6 +1,7 @@
 # User Model
 from app import db, app, bcrypt, login_manager
 from flask_login import UserMixin
+from datetime import datetime, timedelta
 
 @login_manager.user_loader
 def load_user(uid):
@@ -10,12 +11,23 @@ class User(db.Model, UserMixin):
     __tablename__ = 'user'
     
     uid = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(120), unique=False, nullable=True)
     username = db.Column(db.VARCHAR(80), unique=True, nullable=False)
     password = db.Column(db.String, nullable=False)
     role = db.Column(db.VARCHAR(10), default='00')
     
     def get_id(self):
         return self.uid
+    
+class PasswordResetToken(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.uid'), nullable=False)
+    token = db.Column(db.String(100), unique=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.now)
+    expires_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now() + timedelta(hours=1))
+    used = db.Column(db.Boolean, default=False)
+    
+    user = db.relationship('User', backref=db.backref('reset_tokens', lazy=True))
     
 class Person(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -27,7 +39,9 @@ class Person(db.Model):
     pendidikan = db.Column(db.VARCHAR(50))
     family_id = db.Column(db.CHAR(16), db.ForeignKey('family.kk'))
     status = db.Column(db.VARCHAR(20), default='Anak')
-    
+    menikah = db.Column(db.VARCHAR(20), default='Belum Menikah')
+    pekerjaan = db.Column(db.VARCHAR(50), default='Belum Bekerja')
+
 class Family(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     kk = db.Column(db.CHAR(16), unique=True)

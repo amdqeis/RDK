@@ -87,6 +87,12 @@
         
     </div>
 
+    <div style="margin-bottom: 1rem; display: flex; gap: 1rem; align-items: center;">
+        <label for="referenceDate" style="font-weight: bold; color: #6d4c41;">📅 Pilih Tanggal:</label>
+        <input type="date" id="referenceDate" style="padding: 0.5rem; border-radius: 5px; border: 1px solid #ccc;">
+        <button onclick="reloadTableWithDate()" style="padding: 0.5rem 1rem; background-color: #6d4c41; color: white; border: none; border-radius: 5px;">🔄 Tampilkan</button>
+    </div>
+
     <div style="background: linear-gradient(135deg, #fff8e1, #f3e5ab); padding: 2rem; border-radius: 15px; margin-bottom: 2rem;">
         <h1>Family Table</h1>
         <table id="familyTable" class="display", style="width:100%">
@@ -103,20 +109,37 @@
         <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
         <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
         <script>
-            $(document).ready(function () {
-                $('#familyTable').DataTable({
+            let table;
+
+            // Set today's date on page load
+            document.addEventListener('DOMContentLoaded', () => {
+                const input = document.getElementById('referenceDate');
+                const today = new Date().toISOString().split('T')[0];
+                input.value = today;
+                
+                // Initialize DataTable
+                table = $('#familyTable').DataTable({
                     processing: true,
                     serverSide: true,
                     scrollX: true,
-                    ajax: '/api/balita',
+                    ajax: {
+                        url: '/api/balita',
+                        data: function (d) {
+                            d.reference_date = document.getElementById('referenceDate').value;
+                        }
+                    },
                     columns: [
-                    { data: 'kk' },
-                    { data: 'head' },
-                    { data: 'rt' },
-                    { data: 'rw' }
+                        { data: 'kk' },
+                        { data: 'head' },
+                        { data: 'rt' },
+                        { data: 'rw' }
                     ]
                 });
             });
+            // Function to reload the table with selected date
+            function reloadTableWithDate() {
+                table.ajax.reload(); // Use .reload(), not .load()
+            }
         </script>
     </div>
     

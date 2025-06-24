@@ -116,13 +116,20 @@ def get_pus():
     order_column_index = request.args.get('order[0][column]')
     order_direction = request.args.get('order[0][dir]', 'asc')
     column_name = request.args.get(f'columns[{order_column_index}][data]', 'kk')
+    
+    # Get reference date (def set to today)
+    reference_date = request.args.get('reference_date', datetime.today().strftime('%Y-%m-%d'))
+    try:
+        reference_date = datetime.strptime(reference_date, '%Y-%m-%d')
+    except ValueError:
+        return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD.'}), 400
 
     # Base query
     query = Family.query\
             .join(Family.members)\
             .filter(
                 Person.status == 'Istri',
-                func.date_part('year', func.age(Person.dob)).between(15, 49)
+                func.date_part('year', func.age(reference_date, Person.dob)).between(15, 49)
             ).distinct()
 
     # Search logic
@@ -178,6 +185,8 @@ def get_ibu_hamil():
     order_column_index = request.args.get('order[0][column]')
     order_direction = request.args.get('order[0][dir]', 'asc')
     column_name = request.args.get(f'columns[{order_column_index}][data]', 'kk')
+    
+    
 
     # Base query
     query = Family.query.filter(Family.status_hamil == True)
@@ -237,12 +246,19 @@ def get_balita():
     order_column_index = request.args.get('order[0][column]')
     order_direction = request.args.get('order[0][dir]', 'asc')
     column_name = request.args.get(f'columns[{order_column_index}][data]', 'kk')
+    
+    # Get reference date (def set to today)
+    reference_date = request.args.get('reference_date', datetime.today().strftime('%Y-%m-%d'))
+    try:
+        reference_date = datetime.strptime(reference_date, '%Y-%m-%d')
+    except ValueError:
+        return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD.'}), 400
 
     # Base query
     query = Family.query\
             .join(Family.members)\
             .filter(
-                func.date_part('year', func.age(Person.dob)) < 5,
+                func.date_part('year', func.age(reference_date, Person.dob)) < 5,
             ).distinct()
 
     # Search logic
@@ -300,12 +316,20 @@ def get_remaja():
     order_column_index = request.args.get('order[0][column]')
     order_direction = request.args.get('order[0][dir]', 'asc')
     column_name = request.args.get(f'columns[{order_column_index}][data]', 'kk')
+    
+    # Get reference date (def set to today)
+    reference_date = request.args.get('reference_date', datetime.today().strftime('%Y-%m-%d'))
+    try:
+        reference_date = datetime.strptime(reference_date, '%Y-%m-%d')
+    except ValueError:
+        print("value error")
+        return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD.'}), 400
 
     # Base query
     query = Family.query\
             .join(Family.members)\
             .filter(
-                func.date_part('year', func.age(Person.dob)).between(10, 24),
+                func.date_part('year', func.age(reference_date, Person.dob)).between(10, 24),
                 Person.menikah == 'Belum Menikah'
             ).distinct()
 
@@ -363,12 +387,19 @@ def get_lansia():
     order_column_index = request.args.get('order[0][column]')
     order_direction = request.args.get('order[0][dir]', 'asc')
     column_name = request.args.get(f'columns[{order_column_index}][data]', 'kk')
+    
+    # Get reference date (def set to today)
+    reference_date = request.args.get('reference_date', datetime.today().strftime('%Y-%m-%d'))
+    try:
+        reference_date = datetime.strptime(reference_date, '%Y-%m-%d')
+    except ValueError:
+        return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD.'}), 400
 
     # Base query
     query = Family.query\
             .join(Family.members)\
             .filter(
-                func.date_part('year', func.age(Person.dob)) >= 60,
+                func.date_part('year', func.age(reference_date, Person.dob)) >= 60,
             ).distinct()
 
     # Search logic
@@ -426,10 +457,18 @@ def get_kelompok_balita():
     order_column_index = request.args.get('order[0][column]')
     order_direction = request.args.get('order[0][dir]', 'asc')
     column_name = request.args.get(f'columns[{order_column_index}][data]', 'kk')
+    
+    # Get reference date (def set to today)
+    reference_date = request.args.get('reference_date', datetime.today().strftime('%Y-%m-%d'))
+    try:
+        reference_date = datetime.strptime(reference_date, '%Y-%m-%d')
+    except ValueError:
+        print("value error")
+        return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD.'}), 400
 
     # Base query
     query = Person.query\
-                .filter(func.date_part('year', func.age(Person.dob)) < 5)
+                .filter(func.date_part('year', func.age(reference_date, Person.dob)) < 5)
 
     # Search logic
     if search_value:
@@ -488,10 +527,18 @@ def get_kelompok_remaja():
     order_column_index = request.args.get('order[0][column]')
     order_direction = request.args.get('order[0][dir]', 'asc')
     column_name = request.args.get(f'columns[{order_column_index}][data]', 'kk')
+    
+    # Get reference date (def set to today)
+    reference_date = request.args.get('reference_date', datetime.today().strftime('%Y-%m-%d'))
+    try:
+        reference_date = datetime.strptime(reference_date, '%Y-%m-%d')
+    except ValueError:
+        print("value error")
+        return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD.'}), 400
 
     # Base query
     query = Person.query\
-                .filter(func.date_part('year', func.age(Person.dob)).between(10, 24),
+                .filter(func.date_part('year', func.age(reference_date, Person.dob)).between(10, 24),
                         Person.menikah == 'Belum Menikah')
 
     # Search logic
@@ -551,10 +598,18 @@ def get_kelompok_usia_subur():
     order_column_index = request.args.get('order[0][column]')
     order_direction = request.args.get('order[0][dir]', 'asc')
     column_name = request.args.get(f'columns[{order_column_index}][data]', 'kk')
+    
+    # Get reference date (def set to today)
+    reference_date = request.args.get('reference_date', datetime.today().strftime('%Y-%m-%d'))
+    try:
+        reference_date = datetime.strptime(reference_date, '%Y-%m-%d')
+    except ValueError:
+        print("value error")
+        return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD.'}), 400
 
     # Base query
     query = Person.query\
-                .filter(func.date_part('year', func.age(Person.dob)).between(15, 49),
+                .filter(func.date_part('year', func.age(reference_date, Person.dob)).between(15, 49),
                         Person.gender == 'Perempuan')
 
     # Search logic
@@ -614,10 +669,18 @@ def get_kelompok_usia_lansia():
     order_column_index = request.args.get('order[0][column]')
     order_direction = request.args.get('order[0][dir]', 'asc')
     column_name = request.args.get(f'columns[{order_column_index}][data]', 'kk')
+    
+    # Get reference date (def set to today)
+    reference_date = request.args.get('reference_date', datetime.today().strftime('%Y-%m-%d'))
+    try:
+        reference_date = datetime.strptime(reference_date, '%Y-%m-%d')
+    except ValueError:
+        print("value error")
+        return jsonify({'error': 'Invalid date format. Use YYYY-MM-DD.'}), 400
 
     # Base query
     query = Person.query\
-                .filter(func.date_part('year', func.age(Person.dob)) >= 60)
+                .filter(func.date_part('year', func.age(reference_date, Person.dob)) >= 60)
 
     # Search logic
     if search_value:
@@ -694,14 +757,14 @@ def get_kelompok_kb():
     if current_user.role != 'admin' and current_user.role != 'superadmin':
         query = query.filter(Family.rw == current_user.role)
 
-    Kb_tradisional = query.filter(Family.kb=='KB Tradisional').count()
+    Kb_tradisional = query.filter(Family.kb=='KB tradisional').count()
     Kondom = query.filter(Family.kb=='Kondom').count()
     Pil = query.filter(Family.kb=='Pil').count()
     Suntik = query.filter(Family.kb=='Suntik').count()
     Implan = query.filter(Family.kb=='Implan').count()
-    Iud = query.filter(Family.kb=='IUD').count()
-    Mow = query.filter(Family.kb=='MOW').count()
-    Mop = query.filter(Family.kb=='MOP').count()
+    Iud = query.filter(Family.kb=='Iud').count()
+    Mow = query.filter(Family.kb=='Mow').count()
+    Mop = query.filter(Family.kb=='Mop').count()
 
     total_records = [0, Kb_tradisional, Kondom, Pil, Suntik, Implan, Iud, Mow, Mop]
 

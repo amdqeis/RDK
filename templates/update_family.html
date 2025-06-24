@@ -11,11 +11,6 @@
                 <h2 style="color: #8d6e63; font-size: 2rem;">✍️ DATA KELUARGA</h2>
                 <p style="color: #6d4c41;">Fill in the form below to edit data</p>
             </div>
-
-            <div class="form-group">
-                <label for="name" class="form-label">👤 Nama Kepala Keluarga</label>
-                <input type="text" name="kepala-nama" class="form-control", value="{{ head.name }}" readonly>
-            </div>
             
             <div class="form-group">
                 <label for="phone" class="form-label">🏠 RW</label>
@@ -41,14 +36,14 @@
                 <label for="phone" class="form-label">💊 Jenis KB yang digunakan</label>
                 <select name="kb" class="form-control" style="margin-top: 0.5rem;" required>
                     <option value="">-- Pilih Metode KB --</option>
-                    <option value="KB Tradisional" {% if family.kb == "KB Tradisional" %}selected{% endif %}>KB Tradisional</option>
+                    <option value="KB tradisional" {% if family.kb == "KB tradisional" %}selected{% endif %}>KB Tradisional</option>
                     <option value="Kondom" {% if family.kb == "Kondom" %}selected{% endif %}>Kondom</option>
                     <option value="Pil" {% if family.kb == "Pil" %}selected{% endif %}>Pil</option>
                     <option value="Suntik" {% if family.kb == "Suntik" %}selected{% endif %}>Suntik</option>
                     <option value="Implan" {% if family.kb == "Implan" %}selected{% endif %}>Implan</option>
-                    <option value="IUD" {% if family.kb == "IUD" %}selected{% endif %}>IUD</option>
-                    <option value="MOW" {% if family.kb == "MOW" %}selected{% endif %}>MOW (Metode Operasi Wanita)</option>
-                    <option value="MOP" {% if family.kb == "MOP" %}selected{% endif %}>MOP (Metode Operasi Pria)</option>
+                    <option value="Iud" {% if family.kb == "Iud" %}selected{% endif %}>IUD</option>
+                    <option value="Mow" {% if family.kb == "Mow" %}selected{% endif %}>MOW (Metode Operasi Wanita)</option>
+                    <option value="Mop" {% if family.kb == "Mop" %}selected{% endif %}>MOP (Metode Operasi Pria)</option>
                 </select>
 
             </div>

@@ -93,8 +93,10 @@ def send_reset_email(user_email, reset_token):
 
 def check_disability_and_pendidikan(family):
     """Check if any person in the family has a disability or is not educated"""
-    family.disability = any(person.disability for person in family.members)
+
+    family.disability = any(person.disability != "Tidak" for person in family.members)
     family.putus_sekolah = any(person.pendidikan == 'Tidak Sekolah' for person in family.members)
+
     db.session.commit()
 
 @app.errorhandler(exc.SQLAlchemyError)
@@ -392,7 +394,8 @@ def update_person(id):
         person.gender = request.form.get('gender')
         person.disability = request.form.get('disability')
         person.pendidikan = request.form.get('pendidikan')
-        person.status = request.form.get('hubungan')
+        person.status = request.form.get('status')
+        person.pekerjaan = request.form.get('job')
         db.session.commit()
         flash('Person updated successfully!', 'success')
         check_disability_and_pendidikan(person.family)

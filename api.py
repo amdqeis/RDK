@@ -20,6 +20,10 @@ def filterByRole(query, role):
 
     if int(role) >= 1 and int(role) <= 12:
         return query.filter(Family.rw == role), [query.filter(Family.rw == role).count()]
+    
+    
+    
+    
 @api_bp.route('/api/all-data')
 def get_all_data():
     draw = int(request.args.get('draw', 1))
@@ -301,7 +305,8 @@ def get_remaja():
     query = Family.query\
             .join(Family.members)\
             .filter(
-                func.date_part('year', func.age(Person.dob)).between(10, 19)
+                func.date_part('year', func.age(Person.dob)).between(10, 24),
+                Person.menikah == 'Belum Menikah'
             ).distinct()
 
     # Search logic
@@ -314,7 +319,6 @@ def get_remaja():
             Person.name.ilike(f"%{search_value}%"),
         )
     )
-        
 
     query, total_records = filterByRole(query, current_user.role)
     
@@ -487,7 +491,8 @@ def get_kelompok_remaja():
 
     # Base query
     query = Person.query\
-                .filter(func.date_part('year', func.age(Person.dob)).between(10, 19))
+                .filter(func.date_part('year', func.age(Person.dob)).between(10, 24),
+                        Person.menikah == 'Belum Menikah')
 
     # Search logic
     if search_value:

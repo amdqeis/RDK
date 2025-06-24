@@ -64,7 +64,7 @@ with app.app_context():
         all_user = []
         
         default_user = User(
-            username='kelurahan',
+            username='KELURAHAN',
             password=bcrypt.generate_password_hash('grG7DVlj').decode('utf-8'),
             role = 'superadmin'
         )

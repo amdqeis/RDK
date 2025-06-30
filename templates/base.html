@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Cipamokolan Data Keluarga{% endblock %}</title>
     <link rel="icon" type="image/png" href="static/file/logo RDK.png">
+    <link rel="icon" type="image/png" href="static/file/logo telkom.png">
     <style>
         * {
             margin: 0;
@@ -227,7 +228,8 @@
     <nav class="navbar">
         <div class="nav-container">
             <a href="{{ url_for('index') }}" class="logo">
-                <img src="{{ url_for('static', filename='file/logo RDK.png') }}" alt="Home" style="height: 20px; margin-right: 5px; vertical-align: middle;">
+                <img src="{{ url_for('static', filename='file/logo RDK.png') }}" alt="RDK" style="height: 20px; margin-right: 5px; vertical-align: middle;">
+                <img src="{{ url_for('static', filename='file/logo telkom.png') }}" alt="Telkom" style="height: 20px; margin-right: 5px; vertical-align: middle;">
                 CipamokolanDataKu
             </a>
 

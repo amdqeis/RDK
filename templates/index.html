@@ -41,13 +41,23 @@
             </div>
         </div>
     {% else %}
-        <div style="margin-bottom: 2rem;">
-            <p style="font-size: 1.2rem; color: #6d4c41; margin-bottom: 2rem;">
-                Please login to access the application features.
-            </p>
-            <a href="{{ url_for('login') }}" class="btn btn-primary" style="font-size: 1.1rem; padding: 1rem 2rem;">
-                🔐 Login Now
-            </a>
+        <div class="grid grid-3" style="margin-top: 2rem;">
+            <div class="logo">
+                <img src="{{ url_for('static', filename='file/logo RDK.png') }}" alt="RDK" style="height: 80px; margin-right: 20px; vertical-align: middle;">
+            </div>
+
+            <div style="margin-bottom: 2rem;">
+                <p style="font-size: 1.2rem; color: #6d4c41; margin-bottom: 2rem;">
+                    Please login to access the application features.
+                </p>
+                <a href="{{ url_for('login') }}" class="btn btn-primary" style="font-size: 1.1rem; padding: 1rem 2rem;">
+                    🔐 Login Now
+                </a>
+            </div>
+
+            <div class="logo">
+                <img src="{{ url_for('static', filename='file/logo telkom.png') }}" alt="RDK" style="height: 80px; margin-right: 2px; vertical-align: middle;">
+            </div>
         </div>
         
         <div style="margin-top: 3rem; padding: 2rem; background: rgba(255,255,255,0.5); border-radius: 10px;">

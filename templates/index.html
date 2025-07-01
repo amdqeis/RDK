@@ -9,12 +9,23 @@
     </h1>
     
     {% if session.username %}
-        <div style="margin-bottom: 2rem;">
-            <h2 style="color: #6d4c41;">Hello, {{ session.username }}! 👋</h2>
-            <p style="font-size: 1.1rem; color: #5d4037; margin-top: 1rem;">
-                What would you like to do today?
-            </p>
+        <div class="grid grid-3" style="margin-top: 2rem;">
+            <div class="logo">
+                <img src="{{ url_for('static', filename='file/logo RDK.png') }}" alt="RDK" style="height: 80px; margin-right: 20px; vertical-align: middle;">
+            </div>
+
+            <div style="margin-bottom: 2rem;">
+                <h2 style="color: #6d4c41;">Hello, {{ session.username }}! 👋</h2>
+                <p style="font-size: 1.1rem; color: #5d4037; margin-top: 1rem;">
+                    What would you like to do today?
+                </p>
+            </div>
+
+            <div class="logo">
+                <img src="{{ url_for('static', filename='file/logo telkom.png') }}" alt="RDK" style="height: 80px; margin-right: 2px; vertical-align: middle;">
+            </div>
         </div>
+
         
         <div class="grid grid-2" style="margin-top: 2rem;">
             <div class="card" style="background: linear-gradient(135deg, #fff8e1, #f3e5ab);">

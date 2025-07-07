@@ -81,6 +81,7 @@
                 <select name="status" class="form-control">
                     <option value="">-- Pilih Status --</option>
                     <option value="Kepala Keluarga" {% if person.status == "Kepala Keluarga" %}selected{% endif %}>Kepala Keluarga</option>
+                    <option value="Istri" {% if person.status == "Istri" %}selected{% endif %}>Istri</option>
                     <option value="Anak" {% if person.status == "Anak" %}selected{% endif %}>Anak</option>
                     <option value="Ayah" {% if person.status == "Ayah" %}selected{% endif %}>Ayah</option>
                     <option value="Ibu" {% if person.status == "Ibu" %}selected{% endif %}>Ibu</option>
@@ -96,7 +97,7 @@
                 <label for="pekerjaan" class="form-label">Jenis pekerjaan</label>
                 <select name="job" class="form-control" style="margin-top: 0.5rem;">
                     <option value="">-- Pilih Jenis Pekerjaan --</option>
-                    <option value="Belum bekerja" {% if person.pekerjaan == "Belum bekerja" %}selected{% endif %}>Belum bekerja</option>
+                    <option value="Belum bekerja" {% if person.pekerjaan.lower() == "belum bekerja" %}selected{% endif %}>Belum bekerja</option>
                     <option value="Buruh harian lepas" {% if person.pekerjaan == "Buruh harian lepas" %}selected{% endif %}>Buruh harian lepas</option>
                     <option value="Pedagang" {% if person.pekerjaan == "Pedagang" %}selected{% endif %}>Pedagang</option>
                     <option value="Wiraswasta" {% if person.pekerjaan == "Wiraswasta" %}selected{% endif %}>Wiraswasta</option>

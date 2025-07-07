@@ -331,6 +331,7 @@ def excel_upload():
                 
                 name, nik, dob, disability, pendidikan = d[0], d[1], d[2], d[4], d[5]
                 menikah, pekerjaan = d[6], d[7]
+                
                 if len(d) > 8:
                     status, menikah, pekerjaan = d[6], d[7], d[8]
                 if i == 0: ##Jika kepala keluarga

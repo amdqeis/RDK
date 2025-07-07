@@ -21,8 +21,8 @@
                 <label for="gender" class="form-label">🚻 Jenis Kelamin</label>
                 <select name="gender" class="form-control">
                     <option value="">-- Pilih Jenis Kelamin --</option>
-                    <option value="Laki-laki" {% if person.gender == "Laki-laki" %}selected{% endif %}>Laki-laki</option>
-                    <option value="Perempuan" {% if person.gender == "Perempuan" %}selected{% endif %}>Perempuan</option>
+                    <option value="Laki-laki" {% if person.gender.capitalize() == "Laki-laki" %}selected{% endif %}>Laki-laki</option>
+                    <option value="Perempuan" {% if person.gender.capitalize() == "Perempuan" %}selected{% endif %}>Perempuan</option>
                 </select>
             </div>
 
@@ -40,7 +40,7 @@
                 <label for="statusDisabilitas" class="form-label">♿ Status Disabilitas</label>
                 <select name="disability" class="form-control">
                     <option value="">-- Pilih Status --</option>
-                    <option value="Tidak" {% if person.disability == "Tidak" %}selected{% endif %}>Tidak</option>
+                    <option value="Tidak" {% if person.disability.capitalize() == "Tidak" %}selected{% endif %}>Tidak</option>
                     <option value="Disabilitas Netra" {% if person.disability == "Disabilitas Netra" %}selected{% endif %}>Disabilitas Netra</option>
                     <option value="Disabilitas Rungu" {% if person.disability == "Disabilitas Rungu" %}selected{% endif %}>Disabilitas Rungu</option>
                     <option value="Disabilitas Wicara" {% if person.disability == "Disabilitas Wicara" %}selected{% endif %}>Disabilitas Wicara</option>

@@ -1,12 +1,14 @@
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
+
 class Config:
     # Basic Flask Configuration
     SECRET_KEY = "REDACTED"
     
     # PostgreSQL Database Configuration
-    # SQLALCHEMY_DATABASE_URI = 'postgresql://db_user:db_password@db_host:5432/db_name'
-    # SQLALCHEMY_DATABASE_URI = 'postgresql://db_user:db_password@db_host:5432/db_name'
-    # SQLALCHEMY_DATABASE_URI = 'postgresql://db_user:db_password@db_host:5432/db_name'
-    SQLALCHEMY_DATABASE_URI = 'postgresql://db_user:db_password@db_host:5432/db_name'
+    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URI")
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     
     # Session Configuration

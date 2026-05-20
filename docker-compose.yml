@@ -1,72 +1,43 @@
 services:
-  flask-web:
+  web:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: ${APP_NAME}-web
+    container_name: rdk-web
     restart: unless-stopped
     env_file:
       - .env
-    depends_on:
-      db:
-        condition: service_healthy
     expose:
       - "8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
-      - app_net
-      - caddy_net
-
-  db:
-    image: postgres:16-alpine
-    container_name: ${APP_NAME}-db
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    expose:
-      - "5432"
-    networks:
-      - app_net
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      - rdk_net
 
   caddy:
     image: caddy:2.8-alpine
-    container_name: ${APP_NAME}-caddy
+    container_name: rdk-caddy
     restart: unless-stopped
     env_file:
       - .env
     depends_on:
-      - flask-web
+      - web
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+      - rdk_caddy_data:/data
+      - rdk_caddy_config:/config
     networks:
-      - caddy_net
+      - rdk_net
 
 volumes:
-  postgres_data:
-  caddy_data:
-  caddy_config:
+  rdk_caddy_data:
+  rdk_caddy_config:
 
 networks:
-  app_net:
-    name: ${APP_NAME}_internal
-    driver: bridge
-
-  caddy_net:
-    name: ${APP_NAME}_caddy
+  rdk_net:
+    name: rdk_net
     driver: bridge

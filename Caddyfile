@@ -1,7 +1,7 @@
-dataku.cipamokolan.id {
+{$DOMAIN} {
     encode gzip zstd
 
-    reverse_proxy flask-web:8000
+    reverse_proxy web:8000
 
     header {
         X-Content-Type-Options "nosniff"

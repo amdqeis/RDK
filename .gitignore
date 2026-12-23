@@ -1,3 +1,7 @@
 .venv/
 vps-setup.txt
 .env
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/

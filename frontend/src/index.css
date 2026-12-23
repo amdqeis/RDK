@@ -1,0 +1,342 @@
+@import "tailwindcss";
+
+:root {
+  --rdk-canvas: #FFF4EA;
+  --rdk-surface: #FFFBF7;
+  --rdk-white: #FFFFFF;
+
+  --rdk-primary: #E85D24;
+  --rdk-primary-hover: #D24B16;
+  --rdk-primary-ink: #B53014;
+  --rdk-primary-gradient: linear-gradient(95deg, #F06D2F 0%, #E85D24 55%, #D14716 100%);
+
+  --rdk-secondary: #2B7A62;
+  --rdk-accent: #7B4272;
+
+  --rdk-text: #4A2516;
+  --rdk-text-muted: #633C2C;
+  --rdk-nav-muted: #6A3D2B;
+
+  --rdk-border-subtle: rgba(232, 93, 36, 0.15);
+  --rdk-border-input: rgba(232, 93, 36, 0.25);
+  --rdk-shadow-primary: 0 10px 28px rgba(232, 93, 36, 0.28);
+
+  --in-oklab: ;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+  background-color: var(--rdk-canvas);
+  color: var(--rdk-text);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.rdk-root {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--rdk-canvas);
+}
+
+.rdk-serif {
+  font-family: "Playfair Display", Georgia, serif;
+}
+
+.rdk-orange-text {
+  background: var(--rdk-primary-gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.rdk-hero-bottom-fade {
+  height: clamp(140px, 24dvh, 260px);
+  background: linear-gradient(
+    to bottom var(--in-oklab),
+    rgb(232 93 36 / 0) 0%,
+    rgb(232 93 36 / 0.04) 20%,
+    rgb(232 93 36 / 0.14) 38%,
+    rgb(232 93 36 / 0.34) 56%,
+    rgb(232 93 36 / 0.62) 72%,
+    rgb(232 93 36 / 0.86) 85%,
+    rgb(232 93 36 / 0.96) 92%,
+    var(--rdk-primary) 96%,
+    var(--rdk-primary) 100%
+  );
+}
+
+@keyframes sunBreathe {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.68;
+    transform: scale(1.03);
+  }
+}
+
+.animate-sun-breathe {
+  animation: sunBreathe 8s ease-in-out infinite;
+}
+
+.rdk-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rdk-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.rdk-nav-reveal {
+  opacity: 0;
+  transform: translateY(-10px);
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rdk-nav-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.pipeline-comet-spin {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 210deg,
+    rgba(255, 244, 234, 0.22) 265deg,
+    rgba(255, 244, 234, 0.72) 320deg,
+    #FFF4EA 344deg,
+    #FFFFFF 356deg,
+    transparent 360deg
+  );
+  will-change: transform;
+}
+
+.title-mask-line {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .title-mask-line {
+    transform: translateY(105%);
+    opacity: 0;
+    filter: blur(5px);
+    transition:
+      transform 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+      filter 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .title-mask-line.is-visible {
+    transform: translateY(0%);
+    opacity: 1;
+    filter: blur(0px);
+  }
+}
+
+.pipeline-edge-fade-left {
+  background: linear-gradient(
+    90deg var(--in-oklab),
+    var(--rdk-primary) 12%,
+    rgb(232 93 36 / 0.82) 48%,
+    rgb(232 93 36 / 0) 100%
+  );
+}
+
+.pipeline-edge-fade-right {
+  background: linear-gradient(
+    270deg var(--in-oklab),
+    var(--rdk-primary) 12%,
+    rgb(232 93 36 / 0.82) 48%,
+    rgb(232 93 36 / 0) 100%
+  );
+}
+
+.pipeline-blueprint-grid {
+  background-image:
+    radial-gradient(circle, rgba(255, 244, 234, 0.2) 1.15px, transparent 1.15px),
+    linear-gradient(to right, rgba(255, 244, 234, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 244, 234, 0.055) 1px, transparent 1px);
+  background-size:
+    26px 26px,
+    130px 130px,
+    130px 130px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 16%,
+    #000 82%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 16%,
+    #000 82%,
+    transparent 100%
+  );
+}
+
+.rdk-curtain-scope {
+  --sheet-max-radius: clamp(32px, 5vw, 56px);
+}
+
+.rdk-curtain-frame {
+  transform-origin: center top;
+  border-top-left-radius: 0px;
+  border-top-right-radius: 0px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (
+    (animation-timeline: view()) and (animation-range: contain) and
+      (timeline-scope: --a)
+  ) {
+    @keyframes rdk-curtain-advance {
+      0% {
+        transform: translate3d(0, calc(100dvh - 60px), 0) scale(0.9);
+        border-top-left-radius: var(--sheet-max-radius);
+        border-top-right-radius: var(--sheet-max-radius);
+        box-shadow:
+          0 -18px 48px rgba(58, 27, 14, 0.28),
+          0 12px 40px rgba(58, 27, 14, 0.22),
+          inset 0 1px 0 rgba(255, 255, 255, 0.72);
+      }
+      73.68% {
+        transform: translate3d(0, calc(100dvh - 88px), 0) scale(0.9);
+        border-top-left-radius: var(--sheet-max-radius);
+        border-top-right-radius: var(--sheet-max-radius);
+        box-shadow:
+          0 -24px 64px rgba(58, 27, 14, 0.3),
+          0 16px 48px rgba(58, 27, 14, 0.24),
+          inset 0 1px 0 rgba(255, 255, 255, 0.72);
+      }
+      85.53% {
+        transform: translate3d(0, calc(55dvh - 48px), 0) scale(0.935);
+        border-top-left-radius: calc(var(--sheet-max-radius) * 0.92);
+        border-top-right-radius: calc(var(--sheet-max-radius) * 0.92);
+        box-shadow:
+          0 -20px 56px rgba(58, 27, 14, 0.24),
+          0 12px 36px rgba(58, 27, 14, 0.18),
+          inset 0 1px 0 rgba(255, 255, 255, 0.62);
+      }
+      94.21% {
+        transform: translate3d(0, calc(22dvh - 19px), 0) scale(0.978);
+        border-top-left-radius: calc(var(--sheet-max-radius) * 0.48);
+        border-top-right-radius: calc(var(--sheet-max-radius) * 0.48);
+        box-shadow:
+          0 -10px 30px rgba(58, 27, 14, 0.12),
+          0 4px 16px rgba(58, 27, 14, 0.08),
+          inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      }
+      100% {
+        transform: translate3d(0, 0, 0) scale(1);
+        border-top-left-radius: 0px;
+        border-top-right-radius: 0px;
+        box-shadow:
+          0 0 0 rgba(58, 27, 14, 0),
+          0 0 0 rgba(58, 27, 14, 0),
+          inset 0 0 0 rgba(255, 255, 255, 0);
+      }
+    }
+
+    .rdk-curtain-scope {
+      timeline-scope: --rdk-curtain-rise;
+    }
+
+    .rdk-curtain-sentinel {
+      view-timeline: --rdk-curtain-rise block;
+    }
+
+    .rdk-curtain-frame {
+      will-change: transform, border-radius;
+      animation: rdk-curtain-advance auto linear both;
+      animation-timeline: --rdk-curtain-rise;
+      animation-range: contain 0% contain 100%;
+    }
+  }
+}
+
+.rdk-rotary-fade-top {
+  background: linear-gradient(
+    to bottom var(--in-oklab),
+    var(--rdk-canvas) 0%,
+    rgb(255 244 234 / 0.85) 38%,
+    rgb(255 244 234 / 0) 100%
+  );
+}
+
+.rdk-rotary-fade-bottom {
+  background: linear-gradient(
+    to top var(--in-oklab),
+    var(--rdk-canvas) 0%,
+    rgb(255 244 234 / 0.85) 38%,
+    rgb(255 244 234 / 0) 100%
+  );
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rdkCardInnerFade {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 6px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  .rdk-card-inner-fade {
+    animation: rdkCardInnerFade 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sun-breathe {
+    animation: none !important;
+  }
+
+  .rdk-reveal,
+  .rdk-nav-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

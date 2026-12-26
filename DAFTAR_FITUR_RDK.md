@@ -59,7 +59,7 @@ Di alur yang diperiksa, `admin` dan `superadmin` mendapat fungsi yang sama. Belu
 
 ## 4. Peta 13 tampilan Hasil Data
 
-Nomor mengikuti alamat `/page/0` sampai `/page/12`. Kriteria di bawah mengikuti [logika laporan](api.py). Rentang dengan tanda pisah mencakup kedua batas. Kolom **Tanggal** menandai laporan yang menyediakan pilihan tanggal acuan.
+Nomor mengikuti alamat `/page/0` sampai `/page/12`. Kriteria di bawah mengikuti [logika laporan legacy](https://github.com/amdqeis/RDK/blob/614ccbaa399c30cb1ed95dcf54a511e23e6ee561/api.py). Rentang dengan tanda pisah mencakup kedua batas. Kolom **Tanggal** menandai laporan yang menyediakan pilihan tanggal acuan.
 
 | No. | Tampilan | Satuan baris dan kriteria | Tanggal | Sumber data |
 | --- | --- | --- | --- | --- |
@@ -118,6 +118,6 @@ Gunakan data uji fiktif. Kotak di bawah menandai pengujian yang perlu dilakukan 
 
 ## Rujukan implementasi
 
-- [Alur halaman dan penyimpanan](routes.py), [model data](model.py), dan [penyaringan serta penghitungan laporan](api.py).
-- [Formulir manual](templates/manual_input.html), [unggah Excel](templates/excel_upload.html), dan [templat unduhan](file/).
-- [Menu Hasil Data](templates/hasil_data.html), [daftar keluarga](templates/page0.html), [edit keluarga](templates/update_family.html), dan [edit anggota](templates/update_person.html).
+- [Alur halaman legacy](https://github.com/amdqeis/RDK/blob/614ccbaa399c30cb1ed95dcf54a511e23e6ee561/routes.py), [model data legacy](https://github.com/amdqeis/RDK/blob/614ccbaa399c30cb1ed95dcf54a511e23e6ee561/model.py), dan [penyaringan serta penghitungan laporan legacy](https://github.com/amdqeis/RDK/blob/614ccbaa399c30cb1ed95dcf54a511e23e6ee561/api.py).
+- [Formulir manual legacy](https://github.com/amdqeis/RDK/blob/614ccbaa399c30cb1ed95dcf54a511e23e6ee561/templates/manual_input.html), [unggah Excel legacy](https://github.com/amdqeis/RDK/blob/614ccbaa399c30cb1ed95dcf54a511e23e6ee561/templates/excel_upload.html), dan [templat unduhan](https://github.com/amdqeis/RDK/tree/614ccbaa399c30cb1ed95dcf54a511e23e6ee561/file/).
+- [Menu Hasil Data legacy](https://github.com/amdqeis/RDK/blob/614ccbaa399c30cb1ed95dcf54a511e23e6ee561/templates/hasil_data.html), [daftar keluarga legacy](https://github.com/amdqeis/RDK/blob/614ccbaa399c30cb1ed95dcf54a511e23e6ee561/templates/page0.html), [edit keluarga legacy](https://github.com/amdqeis/RDK/blob/614ccbaa399c30cb1ed95dcf54a511e23e6ee561/templates/update_family.html), dan [edit anggota legacy](https://github.com/amdqeis/RDK/blob/614ccbaa399c30cb1ed95dcf54a511e23e6ee561/templates/update_person.html).

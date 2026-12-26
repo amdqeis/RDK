@@ -17,7 +17,6 @@ __pycache__/
 .mypy_cache/
 .env
 .env.*
-vps-setup.txt
 docker-compose*.yml
 Caddyfile
 README.md

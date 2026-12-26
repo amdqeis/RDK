@@ -1,63 +1,41 @@
-# RDK — Cipamokolan Data Keluarga
+# RDK — Data Keluarga Cipamokolan
 
-Web application for managing household and family records (`Data Keluarga` RW 01 - RW 12) and demographic statistics in Kelurahan Cipamokolan, supporting manual entry, Excel template download/upload, and role-based dashboards.
+Aplikasi pengelolaan data keluarga dan statistik kependudukan RW 01–12. Runtime aktif menggunakan React + TypeScript di frontend dan Rust + Axum di backend, dengan PostgreSQL untuk data dan Valkey untuk rate limiting.
 
-## Features
+## Fitur utama
 
-- Authentication, role-based access control, and email password reset (`Flask-Login`, `Flask-Bcrypt`, `Flask-Mail`)
-- Manual input and bulk Excel upload/download using RW templates (`file/Form_Data_Keluarga_RW01.xlsx` - `RW12.xlsx`, `Form_Data_Keluarga_admin.xlsx`)
-- Family and individual record management (`update-family`, `delete-family`, `update-person`, `delete-person`)
-- Demographic JSON analytics endpoints:
-  - `/api/all-data`
-  - `/api/pus`, `/api/ibu-hamil`, `/api/balita`, `/api/remaja`, `/api/lansia`
-  - `/api/kelompok-balita`, `/api/kelompok-remaja`, `/api/kelompok-usia-subur`, `/api/kelompok-usia-lansia`, `/api/kelompok-kb`
-  - `/api/keluarga-disabilitas`, `/api/keluarga-putus-sekolah`
+- Login dan akses berbasis peran
+- Kelola keluarga dan anggota
+- Unduh template Excel RW dan admin, lalu unggah data secara massal
+- Laporan demografi dan dashboard berbasis data PostgreSQL
+- Kompatibilitas rute lama untuk bookmark aplikasi
 
-## Tech Stack
+## Struktur
 
-- **Backend**: Python, Flask, Flask-SQLAlchemy, Flask-Login, Flask-Bcrypt, Flask-Mail
-- **Data Processing**: Pandas, OpenPyXL
-- **Database**: PostgreSQL
-- **Deployment**: Gunicorn, Docker Compose, Caddy (with external `caddy_net` network)
+- `frontend/`: aplikasi React dan build Vite
+- `backend/`: backend Axum, migrasi skema SQLx, dan CLI `migrate_legacy`
+- `file/`: 13 template Excel yang disajikan melalui endpoint backend
+- `Dockerfile`, `docker-compose.yml`, `DEPLOYMENT.md`: build dan deployment runtime Rust
+- `.github/workflows/main_rdk.yml`: validasi dan publish image GHCR
 
-## Project Structure
+## Development lokal
 
-```text
-app.py              # Flask application and extensions initialization
-config.py           # Environment-based configuration
-model.py            # SQLAlchemy models
-routes.py           # Web routes, auth, CRUD, Excel upload/download
-api.py              # Demographic analytics JSON endpoints
-wsgi.py             # Gunicorn entrypoint
-templates/          # Jinja2 HTML templates
-static/             # Static assets
-file/               # RW Excel templates
-DEPLOYMENT.md       # Production deployment notes
+Prasyarat: Node.js 22, pnpm 10, Rust stable, PostgreSQL, dan Valkey/Redis.
+
+1. Salin `.env.example` menjadi `.env` lalu atur `DATABASE_URL` dan `REDIS_URL`.
+2. Jalankan backend dengan `cargo run --manifest-path backend/Cargo.toml`.
+3. Jalankan frontend dengan `pnpm --dir frontend install --frozen-lockfile` lalu `pnpm --dir frontend dev`.
+
+Build frontend:
+
+```sh
+pnpm --dir frontend build
 ```
 
-## Setup and Run
+Tes Rust memerlukan PostgreSQL dan Valkey yang tersedia pada endpoint tes:
 
-### Local Development
-
-```bash
-python -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
+```sh
+cargo test --manifest-path backend/Cargo.toml --locked
 ```
 
-Edit `.env` and configure `SECRET_KEY`, `DATABASE_URI`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_DEFAULT_SENDER`, and `DOMAIN`, then start the server:
-
-```bash
-gunicorn --bind 0.0.0.0:8000 wsgi:app
-```
-
-### Docker Compose
-
-Ensure the external Docker network `caddy_net` exists, then run:
-
-```bash
-docker compose up -d --build
-```
-
-See [DEPLOYMENT.md](DEPLOYMENT.md) for full deployment instructions.
+Migrasi data lama dijalankan dengan CLI Rust `migrate_legacy`; lihat prosedur audit, migrasi, dan verifikasi di [DEPLOYMENT.md](DEPLOYMENT.md). Referensi UI legacy tersimpan di riwayat Git sebelum commit `614ccbaa399c30cb1ed95dcf54a511e23e6ee561`.

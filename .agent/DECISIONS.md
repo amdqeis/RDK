@@ -128,6 +128,11 @@
 - Alasan: URI sumber berisi karakter reserved dan encoding langsung berujung parse/auth failure; canonical URI lulus health lokal, kemudian container aktif dan API publik menunjukkan database serta Redis up.
 - Alternatif yang ditolak: Meneruskan `DATABASE_URI` mentah atau melanjutkan deploy tanpa health lokal.
 
+## 2026-12-27: Hapus runtime Flask/Jinja dari tree aktif
+- Keputusan: Hapus modul Flask, Jinja templates, requirements Python, skrip setup/seed lama, dan logo RDK duplikat dari tree aktif. Pertahankan workbook Excel di `file/`, logo Telkom unik, backend/frontend Rust, database, snapshot, dan riwayat Git; tautan legacy pada katalog fitur menunjuk ke commit historis.
+- Alasan: Docker dan CI menjalankan React/Rust, sedangkan route `/templates/{filename}` mengambil workbook dari `file/` dan tidak memakai folder Jinja. Ini mengecilkan source tree tanpa memutus fitur unduhan Excel atau bukti migrasi.
+- Alternatif yang ditolak: Menghapus workbook, rewrite Git history untuk menghilangkan file lama, atau menghapus image `rdk-web` rollback melalui operasi project-level yang akan menyentuh layanan aktif.
+
 ## 2026-12-27: Build image GHCR dan cutover Rust di Hostinger
 - Keputusan: Ganti workflow Azure Python dengan CI frontend/Rust dan publish image multi-stage ke GHCR memakai `GITHUB_TOKEN`, tag SHA, serta source label. Deploy image SHA melalui Hostinger MCP ke project `rdk` dan arahkan aplikasi ke database migrasi `rdk_rust_stage_20261226`.
 - Alasan: Hostinger MCP hanya menerima image siap pakai dan penggantian project memerlukan image reproducible; tag SHA memberi artefak yang dapat dilacak, sementara database stage mempertahankan source RDK untuk rollback.

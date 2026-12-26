@@ -117,3 +117,8 @@
 - Keputusan: Pertahankan salinan sumber penuh di `rdk_remote_stage_20261226` dan arahkan migrasi aplikasi ke database lokal staging baru, sementara `rdk_dev` tetap utuh. Simpan dua `password_reset_token` sumber hanya di snapshot mentah dan jangan mengaktifkannya di aplikasi.
 - Alasan: `rdk_dev` berisi data yang berbeda, dengan benturan username dan NIK yang tidak identik; snapshot empat tabel sumber telah terverifikasi dan menjaga token yang tidak memiliki model target.
 - Alternatif yang ditolak: Migrasi langsung ke `rdk_dev` yang sudah terisi atau mengabaikan dua token reset saat menyatakan salinan sumber lengkap.
+
+## 2026-12-27: Rollback deployment Rust setelah konfigurasi port invalid
+- Keputusan: Pulihkan compose dan environment project Hostinger `rdk` sebelumnya setelah container Rust restart dengan `Configuration(InvalidPort)`, walau Compose readback menampilkan port 8000; pertahankan semua database.
+- Alasan: Health aplikasi baru tidak dapat dibuktikan dan action create mengganti service aktif; rollback in-memory memulihkan container `rdk-app` image `rdk-web` yang running.
+- Alternatif yang ditolak: Membiarkan project baru restart berulang atau mengubah database sebelum aplikasi health.

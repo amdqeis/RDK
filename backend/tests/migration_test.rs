@@ -162,6 +162,10 @@ async fn seed_legacy_schema(pool: &PgPool) {
             (104, 'Lansia Legacy', '3273010101014001', '1960-01-01', 'Laki', 'Netra', 'Putus Sekolah', '3273010101010004', 'Kakek', 'Cerai', 'Pensiunan'),
             (105, 'Mow Head', '3273010101015001', '1988-05-10', 'Perempuan', 'Disabilitas Daksa', 'SMA', '3273010101010005', 'Kepala Keluarga', 'Menikah', 'Wiraswasta'),
             (106, 'Mop Head', '3273010101016001', '1985-05-10', 'Laki-laki', 'Tidak', 'S2', '3273010101010006', 'Kepala Keluarga', 'Menikah', 'PNS/BUMN')
+            ,(107, 'Category Regression One', '3273010101017001', '1990-01-01', 'Laki-laki', 'Tidak', 'Diploma III', '0123456789012345', 'Anak', 'Menikah', 'Belum bekerja')
+            ,(108, 'Category Regression Two', '3273010101017002', '1990-01-01', 'Laki-laki', 'Tidak', 'Diploma III', '0123456789012345', 'Anak', 'Menikah', 'Belum bekerja')
+            ,(109, 'Category Regression Three', '3273010101017003', '1990-01-01', 'Laki-laki', 'Tidak', 'Diploma III', '0123456789012345', 'Anak', 'Menikah', 'Belum bekerja')
+            ,(110, 'Category Regression Four', '3273010101017004', '1990-01-01', 'Laki-laki', 'Tidak', 'Diploma III', '0123456789012345', 'Anak', 'Menikah', 'Pelaut')
         "#,
     )
     .execute(pool)
@@ -246,6 +250,12 @@ async fn legacy_migration_audits_blocks_bad_rows_migrates_verifies_and_serves_ap
     assert!(exec_report.verification.checks.sequences_synchronized);
     assert!(exec_report.verification.checks.all_13_reports_match);
     assert!(exec_report.verification.checks.dashboard_summary_matches);
+    let category_counts: (i64, i64) = sqlx::query_as("SELECT COUNT(*) FILTER (WHERE pendidikan = 'Diploma III'), COUNT(*) FILTER (WHERE pekerjaan = 'Pelaut') FROM person")
+        .fetch_one(&dst_pool).await.unwrap();
+    assert_eq!(category_counts, (4, 1));
+    let category_values: Vec<(String, String)> = sqlx::query_as("SELECT pendidikan, pekerjaan FROM person WHERE id BETWEEN 107 AND 110 ORDER BY id")
+        .fetch_all(&dst_pool).await.unwrap();
+    assert_eq!(category_values, vec![("Diploma III".into(), "Belum bekerja".into()); 3].into_iter().chain(std::iter::once(("Diploma III".into(), "Pelaut".into()))).collect::<Vec<_>>());
 
     // Ensure idempotent re-verify still passes and source data was untouched
     let reverify = verify_migrated_database(&src_pool, &dst_pool, ref_date).await.unwrap();
@@ -351,7 +361,7 @@ async fn legacy_migration_audits_blocks_bad_rows_migrates_verifies_and_serves_ap
         .unwrap();
     assert_eq!(dash.status(), StatusCode::OK);
     let dash_json = read_json(dash).await;
-    assert_eq!(dash_json["totals"]["persons"], 7);
+    assert_eq!(dash_json["totals"]["persons"], 11);
     assert_eq!(dash_json["totals"]["households_with_members"], 5);
 
     for slug in [

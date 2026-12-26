@@ -19,6 +19,7 @@ export type Pendidikan =
   | "SMP"
   | "SMA"
   | "S1"
+  | "Diploma III"
   | "S2"
   | "S3";
 export type Disabilitas =
@@ -39,6 +40,7 @@ export type Pekerjaan =
   | "PNS/BUMN"
   | "TNI/Polri"
   | "Pensiunan"
+  | "Pelaut"
   | "Mengurus Rumah Tangga";
 export type MetodeKB =
   | "Tidak Menggunakan"
@@ -167,6 +169,7 @@ export const PENDIDIKAN_OPTIONS: Pendidikan[] = [
   "SMP",
   "SMA",
   "S1",
+  "Diploma III",
   "S2",
   "S3",
 ];
@@ -191,6 +194,7 @@ export const PEKERJAAN_OPTIONS: Pekerjaan[] = [
   "PNS/BUMN",
   "TNI/Polri",
   "Pensiunan",
+  "Pelaut",
   "Mengurus Rumah Tangga",
 ];
 

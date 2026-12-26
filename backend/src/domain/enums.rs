@@ -83,6 +83,7 @@ pub fn normalize_pendidikan(raw: &str) -> Result<&'static str, AppError> {
         "smp" => Ok("SMP"),
         "sma" | "slta" => Ok("SMA"),
         "s1" | "d4" => Ok("S1"),
+        "diploma iii" | "diploma 3" | "d3" => Ok("Diploma III"),
         "s2" => Ok("S2"),
         "s3" => Ok("S3"),
         _ => Err(AppError::BadRequest(
@@ -130,6 +131,7 @@ pub fn normalize_pekerjaan(raw: &str) -> Result<&'static str, AppError> {
         "pns/bumn" | "pns" | "bumn" => Ok("PNS/BUMN"),
         "tni/polri" | "tni" | "polri" => Ok("TNI/Polri"),
         "pensiunan" => Ok("Pensiunan"),
+        "pelaut" => Ok("Pelaut"),
         "mengurus rumah tangga" | "irt" => Ok("Mengurus rumah tangga"),
         _ => Err(AppError::BadRequest(
             "Jenis pekerjaan tidak valid.".to_string(),

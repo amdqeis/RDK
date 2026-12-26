@@ -31,13 +31,14 @@ const CANONICAL_DISABILITIES: [&str; 8] = [
     "Disabilitas Ganda",
 ];
 
-const CANONICAL_PENDIDIKAN: [&str; 8] = [
+const CANONICAL_PENDIDIKAN: [&str; 9] = [
     "Belum Sekolah",
     "Putus Sekolah",
     "SD",
     "SMP",
     "SMA",
     "S1",
+    "Diploma III",
     "S2",
     "S3",
 ];
@@ -55,7 +56,7 @@ const CANONICAL_STATUS_HUBUNGAN: [&str; 10] = [
     "Lainnya",
 ];
 
-const CANONICAL_PEKERJAAN: [&str; 9] = [
+const CANONICAL_PEKERJAAN: [&str; 10] = [
     "Belum bekerja",
     "Buruh harian lepas",
     "Pedagang",
@@ -64,6 +65,7 @@ const CANONICAL_PEKERJAAN: [&str; 9] = [
     "PNS/BUMN",
     "TNI/Polri",
     "Pensiunan",
+    "Pelaut",
     "Mengurus rumah tangga",
 ];
 

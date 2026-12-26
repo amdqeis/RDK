@@ -1,8 +1,0 @@
-# Status redesign RDK
-
-RDK Rust/Axum + React aktif di Hostinger VM `1074455`; `https://rdk.cipamokolan.id/api/health` terakhir terverifikasi HTTP 200 dengan TLS valid, database dan Redis up. Image aplikasi aktif adalah `ghcr.io/amdqeis/rdk:sha-123553174c09b3fb9b21c7cf1e246661240a2cac`.
-Database aplikasi `rdk_rust_stage_20261226` berisi 14 akun, 1.467 KK, 4.866 jiwa, Diploma III=4, Pelaut=1, nol person yatim. Migrasi dan verifikasi sebelumnya lulus 9/9 pemeriksaan serta 13/13 laporan; database sumber `RDK`, `rdk_dev`, raw snapshot, dan database lain tetap dipertahankan.
-Workflow `main` menjalankan verifikasi frontend/Rust dan publish image GHCR, tanpa deploy Azure. Cleanup Flask/Jinja selesai pada commit `e54c2c0`, digabung dan dipush ke `main` lewat `e2def5899af5fd3d1abc7209920c21fd1d2d7f6f`; run workflow `52022580007` lulus untuk verify dan publish.
-File legacy Python, 25 template HTML, `requirements.txt`, `vps-setup.txt`, dan logo RDK duplikat dihapus dari tree aktif. Tiga belas workbook Excel tetap ada karena dilayani Rust melalui `/templates/{filename}`; logo Telkom unik, frontend, backend, database, dan snapshot juga dipertahankan.
-Pengguna mengonfirmasi token GitHub lama sudah direvoke dan password admin yang pernah ditulis di `pw.py` sudah diganti. Riwayat Git publik tidak ditulis ulang, sehingga nilai lama tetap berada di commit historis.
-Image `rdk-web` lama tetap sebagai rollback karena Hostinger MCP tidak menyediakan penghapusan image tunggal yang aman; operasi hapus project dapat menyentuh layanan Rust aktif. Tidak ada image, database, atau layanan aktif yang dihapus.

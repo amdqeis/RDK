@@ -2,6 +2,35 @@
 
 Web application for managing household and family records (`Data Keluarga` RW 01 - RW 12) and demographic statistics in Kelurahan Cipamokolan, supporting manual entry, Excel template download/upload, and role-based dashboards.
 
+Live: [rdk.cipamokolan.id](https://rdk.cipamokolan.id)
+
+## Demo
+
+### 1. Dashboard Kependudukan dan Laporan Analitik
+
+![Demo Dashboard dan Laporan RDK](docs/demo-dashboard-laporan.gif)
+
+[Tonton video penuh (MP4)](docs/demo-dashboard-laporan.mp4)
+
+Durasi: 18 detik (database PostgreSQL lokal berisi 195 keluarga dan 771 jiwa lintas RW 01 - RW 12).
+
+- 9 kartu KPI penduduk, filter tanggal acuan, dan grafik batang KK serta jiwa per RW
+- Navigasi 13 laporan kependudukan (`Utama`, `Keluarga`, `Individu`, `KB`) dengan tombol ekspor CSV dan XLSX
+- Rekapitulasi tersinkronisasi untuk `1. Keluarga PUS`, `10. Kelompok KB` (8 metode KB dan `Tidak Menggunakan KB`), serta tabel individu `9. Kelompok Lansia`
+
+### 2. Pengelolaan Data Keluarga, Input Manual, dan Impor Excel
+
+![Demo Pengelolaan Data dan Input RDK](docs/demo-data-input.gif)
+
+[Tonton video penuh (MP4)](docs/demo-data-input.mp4)
+
+Durasi: 19 detik.
+
+- Filter server-side (`RW 01`, RT, metode KB, pencarian) pada `Hasil Data Keluarga`
+- Panel `Rincian` keluarga dengan daftar anggota, aksi `Ubah`/`Hapus`, dan form inline `Ubah keluarga`
+- Formulir `Input Manual (1 KK)` dengan toggle `Tambahkan Data Istri` yang memperbarui ringkasan jiwa otomatis
+- Tab `Impor Excel` dengan panduan struktur sel, pilihan templat RW/admin, `Unduh templat`, dan area unggah `.xlsx`
+
 ## Features
 
 - Authentication, role-based access control, and email password reset (`Flask-Login`, `Flask-Bcrypt`, `Flask-Mail`)

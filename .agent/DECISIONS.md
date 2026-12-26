@@ -122,3 +122,8 @@
 - Keputusan: Pulihkan compose dan environment project Hostinger `rdk` sebelumnya setelah container Rust restart dengan `Configuration(InvalidPort)`, walau Compose readback menampilkan port 8000; pertahankan semua database.
 - Alasan: Health aplikasi baru tidak dapat dibuktikan dan action create mengganti service aktif; rollback in-memory memulihkan container `rdk-app` image `rdk-web` yang running.
 - Alternatif yang ditolak: Membiarkan project baru restart berulang atau mengubah database sebelum aplikasi health.
+
+## 2026-12-27: Deploy image Rust memakai URI PostgreSQL canonical
+- Keputusan: Gunakan URL DB target yang dibangun dengan decode dan percent-encode kredensial URI, host/port eksplisit, path `rdk_rust_stage_20261226`, dan `sslmode=require`; ganti project Hostinger `rdk` dengan image GHCR SHA yang sudah diuji lokal.
+- Alasan: URI sumber berisi karakter reserved dan encoding langsung berujung parse/auth failure; canonical URI lulus health lokal, kemudian container aktif dan API publik menunjukkan database serta Redis up.
+- Alternatif yang ditolak: Meneruskan `DATABASE_URI` mentah atau melanjutkan deploy tanpa health lokal.

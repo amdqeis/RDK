@@ -1,4 +1,4 @@
-use axum::extract::{Request, State};
+use axum::extract::{OriginalUri, Request, State};
 use axum::http::header::{HOST, ORIGIN, SET_COOKIE};
 use axum::http::{HeaderValue, Method};
 use axum::middleware::Next;
@@ -74,6 +74,11 @@ pub async fn require_auth(
     mut req: Request,
     next: Next,
 ) -> Result<Response, AppError> {
+    let original_uri = req
+        .extensions()
+        .get::<OriginalUri>()
+        .map(|uri| uri.0.path())
+        .unwrap_or_else(|| req.uri().path());
     let raw_token = jar
         .get(SESSION_COOKIE_NAME)
         .map(|cookie| cookie.value().to_string())
@@ -86,7 +91,8 @@ pub async fn require_auth(
         verify_csrf(&req, &jar, &session)?;
     }
 
-    let refresh_info = if session.refresh_cookie {
+    let is_logout = req.method() == Method::POST && original_uri == "/api/auth/logout";
+    let refresh_info = if session.refresh_cookie && !is_logout {
         Some((
             session.raw_token.clone(),
             session.csrf_token.clone(),

@@ -1,14 +1,30 @@
-version: "3.8"
 services:
+  redis:
+    image: valkey/valkey:8-alpine
+    container_name: rdk-redis
+    restart: unless-stopped
+    networks:
+      - internal
+
   web:
     build: .
-    container_name: rdk-app 
+    container_name: rdk-app
     restart: unless-stopped
     env_file:
       - .env
+    depends_on:
+      - redis
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks:
+      - internal
       - caddy_net
 
 networks:
+  internal:
   caddy_net:
     external: true

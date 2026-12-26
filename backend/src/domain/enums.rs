@@ -53,10 +53,9 @@ pub fn normalize_gender(raw: &str) -> Result<&'static str, AppError> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "laki-laki" | "laki laki" | "laki" | "l" => Ok("Laki-laki"),
         "perempuan" | "p" => Ok("Perempuan"),
-        _ => Err(AppError::BadRequest(format!(
-            "Jenis kelamin tidak valid: '{}'.",
-            raw.trim()
-        ))),
+        _ => Err(AppError::BadRequest(
+            "Jenis kelamin tidak valid.".to_string(),
+        )),
     }
 }
 
@@ -70,10 +69,9 @@ pub fn normalize_disability(raw: &str) -> Result<&'static str, AppError> {
         "intelektual" | "disabilitas intelektual" => Ok("Disabilitas Intelektual"),
         "psikososial" | "disabilitas psikososial" => Ok("Disabilitas Psikososial"),
         "ganda" | "disabilitas ganda" => Ok("Disabilitas Ganda"),
-        _ => Err(AppError::BadRequest(format!(
-            "Status disabilitas tidak valid: '{}'.",
-            raw.trim()
-        ))),
+        _ => Err(AppError::BadRequest(
+            "Status disabilitas tidak valid.".to_string(),
+        )),
     }
 }
 
@@ -87,10 +85,9 @@ pub fn normalize_pendidikan(raw: &str) -> Result<&'static str, AppError> {
         "s1" | "d4" => Ok("S1"),
         "s2" => Ok("S2"),
         "s3" => Ok("S3"),
-        _ => Err(AppError::BadRequest(format!(
-            "Pendidikan terakhir tidak valid: '{}'.",
-            raw.trim()
-        ))),
+        _ => Err(AppError::BadRequest(
+            "Pendidikan terakhir tidak valid.".to_string(),
+        )),
     }
 }
 
@@ -106,10 +103,9 @@ pub fn normalize_status_hubungan(raw: &str) -> Result<&'static str, AppError> {
         "keponakan" => Ok("Keponakan"),
         "cucu" => Ok("Cucu"),
         "lainnya" => Ok("Lainnya"),
-        _ => Err(AppError::BadRequest(format!(
-            "Hubungan dengan kepala keluarga tidak valid: '{}'.",
-            raw.trim()
-        ))),
+        _ => Err(AppError::BadRequest(
+            "Hubungan dengan kepala keluarga tidak valid.".to_string(),
+        )),
     }
 }
 
@@ -118,10 +114,9 @@ pub fn normalize_menikah(raw: &str) -> Result<&'static str, AppError> {
         "belum menikah" => Ok("Belum Menikah"),
         "menikah" => Ok("Menikah"),
         "cerai" => Ok("Cerai"),
-        _ => Err(AppError::BadRequest(format!(
-            "Status menikah tidak valid: '{}'.",
-            raw.trim()
-        ))),
+        _ => Err(AppError::BadRequest(
+            "Status menikah tidak valid.".to_string(),
+        )),
     }
 }
 
@@ -136,10 +131,9 @@ pub fn normalize_pekerjaan(raw: &str) -> Result<&'static str, AppError> {
         "tni/polri" | "tni" | "polri" => Ok("TNI/Polri"),
         "pensiunan" => Ok("Pensiunan"),
         "mengurus rumah tangga" | "irt" => Ok("Mengurus rumah tangga"),
-        _ => Err(AppError::BadRequest(format!(
-            "Jenis pekerjaan tidak valid: '{}'.",
-            raw.trim()
-        ))),
+        _ => Err(AppError::BadRequest(
+            "Jenis pekerjaan tidak valid.".to_string(),
+        )),
     }
 }
 
@@ -154,10 +148,9 @@ pub fn normalize_kb(raw: &str) -> Result<&'static str, AppError> {
         "iud" | "lud" => Ok("IUD"),
         "mow" => Ok("MOW"),
         "mop" => Ok("MOP"),
-        _ => Err(AppError::BadRequest(format!(
-            "Metode KB tidak valid: '{}'.",
-            raw.trim()
-        ))),
+        _ => Err(AppError::BadRequest(
+            "Metode KB tidak valid.".to_string(),
+        )),
     }
 }
 
@@ -165,10 +158,9 @@ pub fn parse_bool_hamil(raw: &str) -> Result<bool, AppError> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "ya" | "true" | "1" => Ok(true),
         "tidak" | "false" | "0" => Ok(false),
-        _ => Err(AppError::BadRequest(format!(
-            "Status kehamilan tidak valid: '{}'.",
-            raw.trim()
-        ))),
+        _ => Err(AppError::BadRequest(
+            "Status kehamilan tidak valid.".to_string(),
+        )),
     }
 }
 

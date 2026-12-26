@@ -1,3 +1,5 @@
+use std::net::SocketAddr;
+
 use rdk_backend::config::AppConfig;
 use rdk_backend::repository::redis::RedisCache;
 use tracing_subscriber::layer::SubscriberExt;
@@ -27,7 +29,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind((config.host.as_str(), config.port)).await?;
     tracing::info!("listening on {}", listener.local_addr()?);
 
-    axum::serve(listener, app)
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
         .with_graceful_shutdown(shutdown_signal())
         .await?;
 

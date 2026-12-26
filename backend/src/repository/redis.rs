@@ -8,6 +8,27 @@ use tokio::time::timeout;
 
 const REDIS_TIMEOUT: Duration = Duration::from_millis(200);
 const VERSION_TTL_SECS: u64 = 86_400;
+const RESERVE_LOGIN_LUA: &str = r#"
+local user_count = redis.call('ZCARD', KEYS[1])
+local ip_count = redis.call('ZCARD', KEYS[2])
+if user_count >= tonumber(ARGV[1]) or ip_count >= tonumber(ARGV[2]) then
+    return 0
+end
+redis.call('ZADD', KEYS[1], 0, ARGV[4])
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+redis.call('ZADD', KEYS[2], 0, ARGV[4])
+redis.call('EXPIRE', KEYS[2], ARGV[3])
+return 1
+"#;
+const RELEASE_LOGIN_LUA: &str = r#"
+for index = 1, 2 do
+    redis.call('ZREM', KEYS[index], ARGV[1])
+    if redis.call('ZCARD', KEYS[index]) == 0 then
+        redis.call('DEL', KEYS[index])
+    end
+end
+return 1
+"#;
 
 #[derive(Clone)]
 pub struct RedisCache {
@@ -36,11 +57,11 @@ impl RedisCache {
                 }
             }
             Ok(Err(err)) => {
-                tracing::warn!(error = %err, "Redis unavailable at startup, running fail-open");
+                tracing::warn!(error = %err, "Redis unavailable at startup; using bounded in-memory login rate limiting");
                 Self { manager: None }
             }
             Err(_) => {
-                tracing::warn!("Redis connection timed out at startup, running fail-open");
+                tracing::warn!("Redis connection timed out at startup; using bounded in-memory login rate limiting");
                 Self { manager: None }
             }
         }
@@ -126,22 +147,54 @@ impl RedisCache {
         }
     }
 
-    pub async fn incr_with_ttl(&self, key: &str, ttl_secs: u64) -> Option<u64> {
+    pub async fn reserve_login_attempt(
+        &self,
+        username_key: &str,
+        ip_key: &str,
+        username_limit: u64,
+        ip_limit: u64,
+        ttl_secs: u64,
+        token: &str,
+    ) -> Option<bool> {
         let mut conn = self.manager.clone()?;
-        let mut pipe = redis::pipe();
-        pipe.incr(key, 1u64).expire(key, ttl_secs as i64);
-        let result: Result<RedisResult<(u64, bool)>, _> =
-            timeout(REDIS_TIMEOUT, pipe.query_async(&mut conn)).await;
+        let script = redis::Script::new(RESERVE_LOGIN_LUA);
+        let mut invocation = script.prepare_invoke();
+        invocation
+            .key(username_key)
+            .key(ip_key)
+            .arg(username_limit)
+            .arg(ip_limit)
+            .arg(ttl_secs)
+            .arg(token);
+        let result: Result<RedisResult<i64>, _> =
+            timeout(REDIS_TIMEOUT, invocation.invoke_async(&mut conn)).await;
         match result {
-            Ok(Ok((count, _))) => Some(count),
+            Ok(Ok(1)) => Some(true),
+            Ok(Ok(_)) => Some(false),
             Ok(Err(err)) => {
-                tracing::warn!(key, error = %err, "Redis INCR failed");
+                tracing::warn!(error = %err, "Redis login reservation failed");
                 None
             }
             Err(_) => {
-                tracing::warn!(key, "Redis INCR timed out");
+                tracing::warn!("Redis login reservation timed out");
                 None
             }
+        }
+    }
+
+    pub async fn release_login_attempt(&self, username_key: &str, ip_key: &str, token: &str) {
+        let Some(mut conn) = self.manager.clone() else {
+            return;
+        };
+        let script = redis::Script::new(RELEASE_LOGIN_LUA);
+        let mut invocation = script.prepare_invoke();
+        invocation.key(username_key).key(ip_key).arg(token);
+        let result: Result<RedisResult<i64>, _> =
+            timeout(REDIS_TIMEOUT, invocation.invoke_async(&mut conn)).await;
+        match result {
+            Ok(Ok(_)) => {}
+            Ok(Err(err)) => tracing::warn!(error = %err, "Redis login reservation release failed"),
+            Err(_) => tracing::warn!("Redis login reservation release timed out"),
         }
     }
 

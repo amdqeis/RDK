@@ -8,7 +8,7 @@ use rand::TryRngCore;
 use rand::rngs::OsRng;
 use sha2::{Digest, Sha256};
 
-use crate::domain::auth::{AuthSession, CachedSession, LoginRequest, LoginResult, Role, UserProfile};
+use crate::domain::auth::{AuthSession, LoginRequest, LoginResult, Role, UserProfile};
 use crate::error::AppError;
 use crate::repository::auth_repo::AuthRepo;
 
@@ -37,20 +37,27 @@ impl AuthService {
                 "Nama pengguna dan kata sandi wajib diisi.".to_string(),
             ));
         }
+        if username.chars().count() > 80 {
+            return Err(AppError::BadRequest(
+                "Nama pengguna maksimal 80 karakter.".to_string(),
+            ));
+        }
 
         let username_lower = username.to_ascii_lowercase();
-        if let Err(retry_after_secs) = self.repo.check_login_rate_limit(ip, &username_lower).await {
-            return Err(AppError::TooManyRequests {
+        let reservation_token = hex::encode(generate_random_bytes());
+        let reservation = self
+            .repo
+            .reserve_login_attempt(ip, &username_lower, &reservation_token)
+            .await
+            .map_err(|retry_after_secs| AppError::TooManyRequests {
                 message: "Terlalu banyak percobaan login. Silakan coba lagi nanti.".to_string(),
                 retry_after_secs,
-            });
-        }
+            })?;
 
         let user = self.repo.find_user_by_username(&username).await?;
         let Some(user) = user else {
             let dummy_pw = req.password;
             let _ = tokio::task::spawn_blocking(move || verify_dummy_password(&dummy_pw)).await;
-            self.repo.record_login_failure(ip, &username_lower).await;
             return Err(AppError::Unauthorized(
                 "Nama pengguna atau kata sandi tidak valid.".to_string(),
             ));
@@ -58,13 +65,15 @@ impl AuthService {
 
         let (valid, needs_rehash) = verify_password(req.password.clone(), user.password.clone()).await?;
         if !valid {
-            self.repo.record_login_failure(ip, &username_lower).await;
             return Err(AppError::Unauthorized(
                 "Nama pengguna atau kata sandi tidak valid.".to_string(),
             ));
         }
 
         let role = Role::parse(&user.role)?;
+        self.repo
+            .release_login_attempt(ip, &username_lower, reservation)
+            .await;
 
         if needs_rehash {
             let new_hash = hash_password(req.password).await?;
@@ -74,7 +83,6 @@ impl AuthService {
         let raw_bytes = generate_random_bytes();
         let raw_token = hex::encode(raw_bytes);
         let token_hash = Sha256::digest(raw_bytes);
-        let token_hash_hex = hex::encode(token_hash);
 
         let csrf_token = hex::encode(generate_random_bytes());
         let expires_at = if req.remember_me {
@@ -83,7 +91,7 @@ impl AuthService {
             Some(Utc::now() + Duration::hours(24))
         };
 
-        let (session_id, last_seen_at) = self
+        let _session = self
             .repo
             .insert_session(
                 user.uid,
@@ -95,20 +103,6 @@ impl AuthService {
                 Some(ip),
             )
             .await?;
-
-        self.repo.clear_login_failures(ip, &username_lower).await;
-
-        let cached = CachedSession {
-            session_id,
-            user_id: user.uid,
-            username: user.username.clone(),
-            role: role.as_str(),
-            csrf_token: csrf_token.clone(),
-            remember_me: req.remember_me,
-            expires_at,
-            last_seen_at,
-        };
-        self.repo.cache_session(&token_hash_hex, &cached).await;
 
         let profile = UserProfile {
             uid: user.uid,
@@ -128,46 +122,33 @@ impl AuthService {
     }
 
     pub async fn authenticate(&self, raw_token: &str) -> Result<AuthSession, AppError> {
-        let (token_hash, token_hash_hex) = hash_raw_token(raw_token)
+        let (token_hash, _) = hash_raw_token(raw_token)
             .ok_or_else(|| AppError::Unauthorized("Sesi tidak valid.".to_string()))?;
 
-        let cached = match self.repo.get_cached_session(&token_hash_hex).await {
-            Some(session) => session,
-            None => {
-                let db_session = self
-                    .repo
-                    .find_active_session_by_hash(token_hash.as_slice())
-                    .await?
-                    .ok_or_else(|| AppError::Unauthorized("Sesi tidak valid.".to_string()))?;
-                self.repo.cache_session(&token_hash_hex, &db_session).await;
-                db_session
-            }
-        };
+        // PostgreSQL is authoritative for revocation and role changes. Reading each
+        // request avoids stale cached roles and cache refill racing with logout.
+        let cached = self
+            .repo
+            .find_active_session_by_hash(token_hash.as_slice())
+            .await?
+            .ok_or_else(|| AppError::Unauthorized("Sesi tidak valid.".to_string()))?;
 
         let now = Utc::now();
         if !cached.remember_me
             && let Some(expires_at) = cached.expires_at
             && expires_at <= now
         {
-            self.repo.delete_cached_session(&token_hash_hex).await;
             return Err(AppError::Unauthorized(
                 "Sesi telah berakhir. Silakan masuk kembali.".to_string(),
             ));
         }
 
         let role = Role::parse(&cached.role)?;
-        let mut last_seen_at = cached.last_seen_at;
-        let mut refresh_cookie = false;
-
-        if cached.remember_me && (now - last_seen_at).num_seconds() >= REMEMBER_ME_REFRESH_SECS {
-            self.repo
-                .touch_session_last_seen(cached.session_id, now)
-                .await?;
-            last_seen_at = now;
-            let mut refreshed = cached.clone();
-            refreshed.last_seen_at = now;
-            self.repo.cache_session(&token_hash_hex, &refreshed).await;
-            refresh_cookie = true;
+        let last_seen_at = cached.last_seen_at;
+        let refresh_cookie = cached.remember_me
+            && (now - last_seen_at).num_seconds() >= REMEMBER_ME_REFRESH_SECS;
+        if refresh_cookie {
+            self.repo.touch_session_last_seen(cached.session_id, now).await?;
         }
 
         Ok(AuthSession {
@@ -185,14 +166,13 @@ impl AuthService {
     }
 
     pub async fn logout(&self, raw_token: &str) -> Result<(), AppError> {
-        let Some((token_hash, token_hash_hex)) = hash_raw_token(raw_token) else {
+        let Some((token_hash, _)) = hash_raw_token(raw_token) else {
             return Ok(());
         };
         let _ = self
             .repo
             .revoke_session_by_hash(token_hash.as_slice())
             .await?;
-        self.repo.delete_cached_session(&token_hash_hex).await;
         Ok(())
     }
 }

@@ -94,6 +94,27 @@ body,
   animation: sunBreathe 8s ease-in-out infinite;
 }
 
+@keyframes chartBarEnter {
+  from { transform: scaleY(0.12); opacity: 0.45; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+
+@keyframes chartSliceEnter {
+  from { transform: scale(0.82); opacity: 0.35; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.animate-chart-bar {
+  transform-origin: bottom;
+  animation: chartBarEnter 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-chart-slice {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chartSliceEnter 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .rdk-reveal {
   opacity: 0;
   transform: translateY(16px);
@@ -326,10 +347,41 @@ body,
   .rdk-card-inner-fade {
     animation: rdkCardInnerFade 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
+
+  @keyframes rdkAuthShake {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0);
+    }
+    15% {
+      transform: translate3d(-7px, 0, 0);
+    }
+    30% {
+      transform: translate3d(6px, 0, 0);
+    }
+    45% {
+      transform: translate3d(-5px, 0, 0);
+    }
+    60% {
+      transform: translate3d(4px, 0, 0);
+    }
+    75% {
+      transform: translate3d(-2px, 0, 0);
+    }
+  }
+
+  .rdk-auth-shake {
+    animation: rdkAuthShake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-sun-breathe {
+    animation: none !important;
+  }
+
+  .animate-chart-bar,
+  .animate-chart-slice {
     animation: none !important;
   }
 
@@ -338,5 +390,80 @@ body,
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;
+  }
+}
+
+.rdk-dashboard {
+  background-color: var(--rdk-canvas);
+  color: var(--rdk-text);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(74, 37, 22, 0.22) #FFF4EA;
+}
+
+.rdk-dashboard .mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.rdk-dashboard .tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.rdk-dashboard::-webkit-scrollbar,
+.rdk-dashboard *::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.rdk-dashboard::-webkit-scrollbar-track,
+.rdk-dashboard *::-webkit-scrollbar-track {
+  background: #FFF4EA;
+}
+
+.rdk-dashboard::-webkit-scrollbar-thumb,
+.rdk-dashboard *::-webkit-scrollbar-thumb {
+  background: rgba(74, 37, 22, 0.22);
+  border-radius: 9999px;
+}
+
+.rdk-dashboard::-webkit-scrollbar-thumb:hover,
+.rdk-dashboard *::-webkit-scrollbar-thumb:hover {
+  background: rgba(74, 37, 22, 0.38);
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(58, 27, 14, 0.42);
+  backdrop-filter: blur(4px);
+}
+@keyframes rdk-orbit-pulse {
+  0%, 100% { opacity: 0.28; transform: scale(0.82); }
+  42% { opacity: 1; transform: scale(1); }
+}
+
+.rdk-orbit-dot {
+  animation: rdk-orbit-pulse 880ms ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rdk-orbit-dot {
+    animation: none;
+    opacity: 0.78;
+  }
+
+  .rdk-account-username,
+  .rdk-account-label {
+    translate: 0 0 !important;
+  }
+
+  .rdk-account-button {
+    translate: 0 0 !important;
+    scale: 1 !important;
   }
 }

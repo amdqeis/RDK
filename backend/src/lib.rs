@@ -1,8 +1,10 @@
 use std::time::Duration;
 
 use axum::Router;
+use axum::extract::Path;
 use axum::http::HeaderValue;
-use axum::routing::any;
+use axum::response::Redirect;
+use axum::routing::{any, get};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tower_http::cors::{AllowHeaders, AllowMethods, CorsLayer};
@@ -13,6 +15,7 @@ pub mod config;
 pub mod domain;
 pub mod error;
 pub mod handler;
+pub mod migration;
 pub mod repository;
 pub mod routes;
 pub mod service;
@@ -73,12 +76,22 @@ pub fn build_state(config: AppConfig, pool: PgPool, redis: RedisCache) -> AppSta
     }
 }
 
+async fn legacy_download_redirect(Path(filename): Path<String>) -> Redirect {
+    Redirect::temporary(&format!("/api/templates/{filename}"))
+}
+
+async fn legacy_logout_redirect() -> Redirect {
+    Redirect::temporary("/login")
+}
+
 pub fn build_router(state: AppState) -> Router {
     let config = state.config.clone();
     let api = routes::api_router(state.clone());
 
     let mut router = Router::new()
         .nest("/api", api)
+        .route("/download/{filename}", get(legacy_download_redirect))
+        .route("/logout", get(legacy_logout_redirect))
         .route(
             "/forgot_password",
             any(handler::auth::password_reset_disabled),
@@ -91,9 +104,20 @@ pub fn build_router(state: AppState) -> Router {
 
     if config.static_dir.is_dir() {
         let index_file = config.static_dir.join("index.html");
+        let spa_index = ServeFile::new(&index_file);
         let static_service =
             ServeDir::new(&config.static_dir).not_found_service(ServeFile::new(index_file));
-        router = router.fallback_service(static_service);
+        router = router
+            .route_service("/login", spa_index.clone())
+            .route_service("/login/{*rest}", spa_index.clone())
+            .route_service("/dashboard", spa_index.clone())
+            .route_service("/dashboard/{*rest}", spa_index.clone())
+            .route_service("/hasil-data", spa_index.clone())
+            .route_service("/input-data", spa_index.clone())
+            .route_service("/manual-input", spa_index.clone())
+            .route_service("/excel-upload", spa_index.clone())
+            .route_service("/page/{page_num}", spa_index)
+            .fallback_service(static_service);
     }
 
     let router = router.layer(TraceLayer::new_for_http());

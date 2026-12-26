@@ -1,8 +1,11 @@
 use std::collections::HashSet;
-use std::io::Cursor;
+use std::io::{Cursor, Read};
+use std::sync::Arc;
 
-use calamine::{Data, Range, Reader, open_workbook_auto_from_rs};
+use calamine::{Data, Range, Reader, Xlsx, open_workbook_from_rs};
 use chrono::NaiveDate;
+use tokio::sync::Semaphore;
+use zip::ZipArchive;
 
 use crate::domain::auth::AuthSession;
 use crate::domain::enums::{
@@ -20,12 +23,16 @@ use crate::repository::family_repo::FamilyRepo;
 use crate::repository::redis::RedisCache;
 
 const MAX_ADDITIONAL_MEMBERS: usize = 10;
+const MAX_XLSX_EXPANDED_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_XLSX_ENTRY_BYTES: usize = 8 * 1024 * 1024;
+const MAX_XLSX_ENTRIES: usize = 256;
 
 #[derive(Clone)]
 pub struct FamilyService {
     repo: FamilyRepo,
     redis: RedisCache,
     upload_max_bytes: usize,
+    import_permits: Arc<Semaphore>,
 }
 
 impl FamilyService {
@@ -34,6 +41,7 @@ impl FamilyService {
             repo,
             redis,
             upload_max_bytes,
+            import_permits: Arc::new(Semaphore::new(1)),
         }
     }
 
@@ -75,7 +83,13 @@ impl FamilyService {
 
         for (idx, member) in req.members.into_iter().enumerate() {
             let label = format!("Anggota tambahan ke-{}", idx + 1);
-            members.push(validate_member(&kk, member, None, &label)?);
+            let validated = validate_member(&kk, member, None, &label)?;
+            if validated.status == "Kepala Keluarga" || validated.status == "Istri" {
+                return Err(AppError::BadRequest(
+                    "Status Kepala Keluarga dan Istri hanya boleh ditetapkan pada kolom khusus.".to_string(),
+                ));
+            }
+            members.push(validated);
         }
 
         ensure_unique_niks(&members)?;
@@ -120,9 +134,50 @@ impl FamilyService {
             .find_family_by_id(id)
             .await?
             .ok_or_else(|| AppError::NotFound("Data keluarga tidak ditemukan.".to_string()))?;
-        ensure_rw_access(actor, &family.rw)?;
+        ensure_rw_record_access(actor, &family.rw, "Data keluarga tidak ditemukan.")?;
         let members = self.repo.find_persons_by_family_kk(&family.kk).await?;
         Ok(FamilyDetail { family, members })
+    }
+
+    pub async fn add_person(
+        &self,
+        actor: &AuthSession,
+        family_id: i32,
+        req: UpdatePersonRequest,
+    ) -> Result<PersonRow, AppError> {
+        let mut tx = self.repo.begin_tx().await?;
+        let family = self.repo.lock_family_for_member_insert_tx(&mut tx, family_id).await?
+            .ok_or_else(|| AppError::NotFound("Data keluarga tidak ditemukan.".to_string()))?;
+        ensure_rw_record_access(actor, &family.rw, "Data keluarga tidak ditemukan.")?;
+        let (count, head_count, wife_count) = self.repo.member_status_counts_tx(&mut tx, &family.kk).await?;
+        if count >= 12 {
+            return Err(AppError::BadRequest("Keluarga sudah mencapai batas 12 anggota.".to_string()));
+        }
+        let status = normalize_status_hubungan(&req.status)?.to_string();
+        if head_count == 0 && status != "Kepala Keluarga" {
+            return Err(AppError::Conflict("Tambahkan Kepala Keluarga terlebih dahulu untuk menjaga invariant KK.".to_string()));
+        }
+        let additional_count = count - head_count - wife_count;
+        if status != "Kepala Keluarga" && status != "Istri" && additional_count >= MAX_ADDITIONAL_MEMBERS as i64 {
+            return Err(AppError::BadRequest(format!("Maksimal {MAX_ADDITIONAL_MEMBERS} anggota tambahan per KK.")));
+        }
+        if status == "Kepala Keluarga" && head_count > 0 {
+            return Err(AppError::Conflict("KK ini sudah memiliki Kepala Keluarga.".to_string()));
+        }
+        if status == "Istri" && wife_count > 0 {
+            return Err(AppError::Conflict("KK ini sudah memiliki anggota berstatus Istri.".to_string()));
+        }
+        let member = validate_member(&family.kk, MemberInput {
+            name: req.name, nik: req.nik, dob: req.dob, gender: req.gender,
+            disability: req.disability, pendidikan: req.pendidikan, status: Some(status),
+            menikah: req.menikah, pekerjaan: req.pekerjaan,
+        }, None, "Anggota")?;
+        let mut inserted = self.repo.insert_persons(&mut tx, &[member]).await?;
+        let person = inserted.pop().ok_or_else(|| AppError::Internal("Anggota tidak berhasil disimpan.".to_string()))?;
+        self.repo.recompute_family_flags(&mut tx, &family.kk).await?;
+        tx.commit().await?;
+        self.redis.invalidate_rw_cache(&family.rw).await;
+        Ok(person)
     }
 
     pub async fn update_family(
@@ -146,7 +201,7 @@ impl FamilyService {
             .find_family_by_id_tx(&mut tx, id)
             .await?
             .ok_or_else(|| AppError::NotFound("Data keluarga tidak ditemukan.".to_string()))?;
-        ensure_rw_access(actor, &existing.rw)?;
+        ensure_rw_record_access(actor, &existing.rw, "Data keluarga tidak ditemukan.")?;
 
         let updated = self
             .repo
@@ -175,7 +230,7 @@ impl FamilyService {
             .find_family_by_id_tx(&mut tx, id)
             .await?
             .ok_or_else(|| AppError::NotFound("Data keluarga tidak ditemukan.".to_string()))?;
-        ensure_rw_access(actor, &existing.rw)?;
+        ensure_rw_record_access(actor, &existing.rw, "Data keluarga tidak ditemukan.")?;
 
         let deleted_rw = self
             .repo
@@ -194,7 +249,7 @@ impl FamilyService {
             .find_person_by_id_with_rw(id)
             .await?
             .ok_or_else(|| AppError::NotFound("Data anggota tidak ditemukan.".to_string()))?;
-        ensure_rw_access(actor, &rw)?;
+        ensure_rw_record_access(actor, &rw, "Data anggota tidak ditemukan.")?;
         Ok(person)
     }
 
@@ -220,12 +275,43 @@ impl FamilyService {
         let pekerjaan = normalize_pekerjaan(&req.pekerjaan)?.to_string();
 
         let mut tx = self.repo.begin_tx().await?;
+        let (initial, rw) = self
+            .repo
+            .find_person_by_id_with_rw_tx(&mut tx, id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Data anggota tidak ditemukan.".to_string()))?;
+        ensure_rw_record_access(actor, &rw, "Data anggota tidak ditemukan.")?;
+        self.repo
+            .lock_family_by_kk_tx(&mut tx, &initial.family_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Data keluarga tidak ditemukan.".to_string()))?;
         let (existing, rw) = self
             .repo
             .find_person_by_id_with_rw_tx(&mut tx, id)
             .await?
             .ok_or_else(|| AppError::NotFound("Data anggota tidak ditemukan.".to_string()))?;
-        ensure_rw_access(actor, &rw)?;
+        ensure_rw_record_access(actor, &rw, "Data anggota tidak ditemukan.")?;
+        let (member_count, head_count, wife_count) = self
+            .repo
+            .member_status_counts_tx(&mut tx, &existing.family_id)
+            .await?;
+        let was_reserved = existing.status == "Kepala Keluarga" || existing.status == "Istri";
+        let becomes_reserved = status == "Kepala Keluarga" || status == "Istri";
+        if status == "Kepala Keluarga" && existing.status != status && head_count > 0 {
+            return Err(AppError::Conflict("KK ini sudah memiliki Kepala Keluarga.".to_string()));
+        }
+        if status == "Istri" && existing.status != status && wife_count > 0 {
+            return Err(AppError::Conflict("KK ini sudah memiliki anggota berstatus Istri.".to_string()));
+        }
+        if existing.status == "Kepala Keluarga" && status != existing.status && head_count <= 1 {
+            return Err(AppError::Conflict("Keluarga harus tetap memiliki Kepala Keluarga.".to_string()));
+        }
+        let additional_count = member_count - head_count - wife_count
+            + i64::from(was_reserved && !becomes_reserved)
+            - i64::from(!was_reserved && becomes_reserved);
+        if additional_count > MAX_ADDITIONAL_MEMBERS as i64 {
+            return Err(AppError::BadRequest(format!("Maksimal {MAX_ADDITIONAL_MEMBERS} anggota tambahan per KK.")));
+        }
 
         let updated = self
             .repo
@@ -258,12 +344,29 @@ impl FamilyService {
 
     pub async fn delete_person(&self, actor: &AuthSession, id: i32) -> Result<(), AppError> {
         let mut tx = self.repo.begin_tx().await?;
-        let (_, rw) = self
+        let (initial, rw) = self
             .repo
             .find_person_by_id_with_rw_tx(&mut tx, id)
             .await?
             .ok_or_else(|| AppError::NotFound("Data anggota tidak ditemukan.".to_string()))?;
-        ensure_rw_access(actor, &rw)?;
+        ensure_rw_record_access(actor, &rw, "Data anggota tidak ditemukan.")?;
+        self.repo
+            .lock_family_by_kk_tx(&mut tx, &initial.family_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Data keluarga tidak ditemukan.".to_string()))?;
+        let (existing, rw) = self
+            .repo
+            .find_person_by_id_with_rw_tx(&mut tx, id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Data anggota tidak ditemukan.".to_string()))?;
+        ensure_rw_record_access(actor, &rw, "Data anggota tidak ditemukan.")?;
+        let (member_count, head_count, _) = self
+            .repo
+            .member_status_counts_tx(&mut tx, &existing.family_id)
+            .await?;
+        if existing.status == "Kepala Keluarga" && head_count <= 1 && member_count > 1 {
+            return Err(AppError::Conflict("Tidak dapat menghapus satu-satunya Kepala Keluarga selama anggota lain masih terdaftar.".to_string()));
+        }
 
         let family_kk = self
             .repo
@@ -287,9 +390,14 @@ impl FamilyService {
         dry_run: bool,
     ) -> Result<ImportPreviewResponse, AppError> {
         let lower = filename.to_ascii_lowercase();
-        if !lower.ends_with(".xlsx") && !lower.ends_with(".xls") {
+        if lower.ends_with(".xls") {
             return Err(AppError::BadRequest(
-                "Berkas harus berformat .xlsx atau .xls.".to_string(),
+                "Berkas .xls belum dapat diproses dengan batas aman; konversi ke .xlsx.".to_string(),
+            ));
+        }
+        if !lower.ends_with(".xlsx") {
+            return Err(AppError::BadRequest(
+                "Berkas harus berformat .xlsx.".to_string(),
             ));
         }
         if bytes.is_empty() {
@@ -302,8 +410,23 @@ impl FamilyService {
             )));
         }
 
+        let is_zip_container = bytes.starts_with(b"PK\x03\x04");
+        if !is_zip_container {
+            return Err(AppError::BadRequest(
+                "Format isi berkas tidak sesuai dengan ekstensi Excel.".to_string(),
+            ));
+        }
+        let permit = self
+            .import_permits
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| AppError::Internal("Import limiter is closed.".to_string()))?;
         let (new_family, members) =
-            tokio::task::spawn_blocking(move || parse_excel_workbook(bytes))
+            tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                parse_excel_workbook(bytes)
+            })
                 .await
                 .map_err(|err| AppError::Internal(err.to_string()))??;
 
@@ -353,6 +476,18 @@ fn ensure_rw_access(actor: &AuthSession, rw: &str) -> Result<(), AppError> {
         Err(AppError::Forbidden(
             "Anda tidak memiliki akses ke wilayah RW tersebut.".to_string(),
         ))
+    }
+}
+
+fn ensure_rw_record_access(
+    actor: &AuthSession,
+    rw: &str,
+    not_found_message: &str,
+) -> Result<(), AppError> {
+    if actor.role.can_access_rw(rw) {
+        Ok(())
+    } else {
+        Err(AppError::NotFound(not_found_message.to_string()))
     }
 }
 
@@ -413,10 +548,9 @@ fn ensure_unique_niks(members: &[NewPerson]) -> Result<(), AppError> {
     let mut seen = HashSet::with_capacity(members.len());
     for member in members {
         if !seen.insert(member.nik.as_str()) {
-            return Err(AppError::BadRequest(format!(
-                "NIK ganda dalam satu keluarga: {}.",
-                member.nik
-            )));
+            return Err(AppError::BadRequest(
+                "NIK ganda dalam satu keluarga.".to_string(),
+            ));
         }
     }
     Ok(())
@@ -430,23 +564,712 @@ fn parse_date_string(raw: &str, label: &str) -> Result<NaiveDate, AppError> {
         }
     }
     Err(AppError::BadRequest(format!(
-        "{label} tidak valid ('{trimmed}'). Gunakan format YYYY-MM-DD."
+        "{label} tidak valid. Gunakan format YYYY-MM-DD."
     )))
 }
 
+fn preflight_xlsx(bytes: &[u8]) -> Result<String, AppError> {
+    let invalid = || {
+        AppError::BadRequest(
+            "Struktur XLSX tidak valid atau melebihi batas pemrosesan.".to_string(),
+        )
+    };
+    let entry_count = validate_zip_directory(bytes)?;
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(|_| invalid())?;
+    if archive.len() != entry_count {
+        return Err(invalid());
+    }
+
+    let mut expanded_total = 0usize;
+    let mut buffer = [0u8; 8 * 1024];
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).map_err(|_| invalid())?;
+        if entry.encrypted() || entry.size() > MAX_XLSX_ENTRY_BYTES as u64 {
+            return Err(invalid());
+        }
+        let mut entry_bytes = 0usize;
+        loop {
+            let read = entry.read(&mut buffer).map_err(|_| invalid())?;
+            if read == 0 {
+                break;
+            }
+            entry_bytes = entry_bytes.checked_add(read).ok_or_else(invalid)?;
+            expanded_total = expanded_total.checked_add(read).ok_or_else(invalid)?;
+            if entry_bytes > MAX_XLSX_ENTRY_BYTES
+                || expanded_total > MAX_XLSX_EXPANDED_BYTES as usize
+            {
+                return Err(invalid());
+            }
+        }
+    }
+
+    let root_relationships = read_zip_entry(&mut archive, "_rels/.rels", &mut expanded_total)?;
+    let workbook_target = find_relationship_target(
+        &root_relationships,
+        "officeDocument",
+        None,
+    )?;
+    let workbook_path = resolve_part_path("", &workbook_target)?;
+    let (workbook_folder, workbook_name) = workbook_path
+        .rsplit_once('/')
+        .map(|(folder, name)| (format!("{folder}/"), name))
+        .unwrap_or_else(|| (String::new(), workbook_path.as_str()));
+    let workbook_xml = read_zip_entry(&mut archive, &workbook_path, &mut expanded_total)?;
+    let relationship_path = format!("{workbook_folder}_rels/{workbook_name}.rels");
+    let relationship_xml = read_zip_entry(&mut archive, &relationship_path, &mut expanded_total)?;
+    let (sheet_name, relationship_id) = first_workbook_sheet(&workbook_xml)?;
+    let worksheet_target = find_relationship_target(
+        &relationship_xml,
+        "worksheet",
+        Some(&relationship_id),
+    )?;
+    let worksheet_path = resolve_part_path(&workbook_folder, &worksheet_target)?;
+    let worksheet_xml = read_zip_entry(&mut archive, &worksheet_path, &mut expanded_total)?;
+    preflight_sheet_xml(&worksheet_xml)?;
+
+    // The workbook reader follows sheet relationships in workbook.xml order.
+    // Keep the name live here to ensure a valid first sheet was resolved.
+    if sheet_name.is_empty() {
+        return Err(invalid());
+    }
+    Ok(sheet_name)
+}
+
+fn validate_zip_directory(bytes: &[u8]) -> Result<usize, AppError> {
+    const EOCD_SIGNATURE: &[u8; 4] = b"PK\x05\x06";
+    const CENTRAL_SIGNATURE: &[u8; 4] = b"PK\x01\x02";
+    const LOCAL_SIGNATURE: &[u8; 4] = b"PK\x03\x04";
+    const ZIP64_EOCD_LOCATOR_SIGNATURE: &[u8; 4] = b"PK\x06\x07";
+    let invalid = || {
+        AppError::BadRequest(
+            "Struktur XLSX tidak valid atau melebihi batas pemrosesan.".to_string(),
+        )
+    };
+    let search_start = bytes.len().saturating_sub(65_557);
+    let eocd = (search_start..bytes.len().saturating_sub(3))
+        .rev()
+        .find(|&offset| {
+            bytes.get(offset..offset + 4) == Some(EOCD_SIGNATURE.as_slice())
+                && read_u16(bytes, offset + 20)
+                    .and_then(|comment| offset.checked_add(22 + usize::from(comment)))
+                    == Some(bytes.len())
+        })
+        .ok_or_else(invalid)?;
+    let disk_number = read_u16(bytes, eocd + 4).ok_or_else(invalid)?;
+    let central_disk = read_u16(bytes, eocd + 6).ok_or_else(invalid)?;
+    let disk_entries = read_u16(bytes, eocd + 8).ok_or_else(invalid)?;
+    let total_entries = read_u16(bytes, eocd + 10).ok_or_else(invalid)?;
+    let central_size = read_u32(bytes, eocd + 12).ok_or_else(invalid)?;
+    let central_offset = read_u32(bytes, eocd + 16).ok_or_else(invalid)?;
+    if disk_number != 0
+        || central_disk != 0
+        || disk_entries != total_entries
+        || total_entries == 0
+        || total_entries as usize > MAX_XLSX_ENTRIES
+        || total_entries == u16::MAX
+        || central_size == u32::MAX
+        || central_offset == u32::MAX
+        || eocd >= 20
+            && bytes.get(eocd - 20..eocd - 16)
+                == Some(ZIP64_EOCD_LOCATOR_SIGNATURE.as_slice())
+    {
+        return Err(invalid());
+    }
+    let central_start = usize::try_from(central_offset).map_err(|_| invalid())?;
+    let central_end = central_start
+        .checked_add(usize::try_from(central_size).map_err(|_| invalid())?)
+        .ok_or_else(invalid)?;
+    if central_start > central_end || central_end != eocd {
+        return Err(invalid());
+    }
+
+    let mut cursor = central_start;
+    let mut names = HashSet::with_capacity(total_entries as usize);
+    let mut local_ranges = Vec::with_capacity(total_entries as usize);
+    for _ in 0..total_entries {
+        if bytes.get(cursor..cursor + 4) != Some(CENTRAL_SIGNATURE.as_slice()) {
+            return Err(invalid());
+        }
+        let flags = read_u16(bytes, cursor + 8).ok_or_else(invalid)?;
+        let method = read_u16(bytes, cursor + 10).ok_or_else(invalid)?;
+        let crc32 = read_u32(bytes, cursor + 16).ok_or_else(invalid)?;
+        let compressed_size = read_u32(bytes, cursor + 20).ok_or_else(invalid)?;
+        let expanded_size = read_u32(bytes, cursor + 24).ok_or_else(invalid)?;
+        let name_length = usize::from(read_u16(bytes, cursor + 28).ok_or_else(invalid)?);
+        let extra_length = usize::from(read_u16(bytes, cursor + 30).ok_or_else(invalid)?);
+        let comment_length = usize::from(read_u16(bytes, cursor + 32).ok_or_else(invalid)?);
+        let start_disk = read_u16(bytes, cursor + 34).ok_or_else(invalid)?;
+        let local_offset = read_u32(bytes, cursor + 42).ok_or_else(invalid)?;
+        let record_end = cursor
+            .checked_add(46)
+            .and_then(|value| value.checked_add(name_length))
+            .and_then(|value| value.checked_add(extra_length))
+            .and_then(|value| value.checked_add(comment_length))
+            .ok_or_else(invalid)?;
+        if record_end > central_end
+            || start_disk != 0
+            || local_offset == u32::MAX
+            || compressed_size == u32::MAX
+            || expanded_size == u32::MAX
+            || flags & (1 | 0x40) != 0
+            || !matches!(method, 0 | 8)
+        {
+            return Err(invalid());
+        }
+        let name_start = cursor + 46;
+        let name = bytes.get(name_start..name_start + name_length).ok_or_else(invalid)?;
+        if !is_safe_zip_entry_name(name) {
+            return Err(invalid());
+        }
+        if !names.insert(normalize_zip_path(name)) {
+            return Err(invalid());
+        }
+        let central_extra_start = name_start.checked_add(name_length).ok_or_else(invalid)?;
+        validate_extra_fields(bytes, central_extra_start, extra_length)?;
+
+        let local_start = usize::try_from(local_offset).map_err(|_| invalid())?;
+        if local_start >= central_start
+            || bytes.get(local_start..local_start + 4) != Some(LOCAL_SIGNATURE.as_slice())
+        {
+            return Err(invalid());
+        }
+        let local_flags = read_u16(bytes, local_start + 6).ok_or_else(invalid)?;
+        let local_method = read_u16(bytes, local_start + 8).ok_or_else(invalid)?;
+        let local_crc32 = read_u32(bytes, local_start + 14).ok_or_else(invalid)?;
+        let local_name_len = usize::from(read_u16(bytes, local_start + 26).ok_or_else(invalid)?);
+        let local_extra_len = usize::from(read_u16(bytes, local_start + 28).ok_or_else(invalid)?);
+        let local_name_start = local_start.checked_add(30).ok_or_else(invalid)?;
+        let local_extra_start = local_name_start
+            .checked_add(local_name_len)
+            .ok_or_else(invalid)?;
+        validate_extra_fields(bytes, local_extra_start, local_extra_len)?;
+        let data_start = local_name_start
+            .checked_add(local_name_len)
+            .and_then(|value| value.checked_add(local_extra_len))
+            .ok_or_else(invalid)?;
+        let data_end = data_start
+            .checked_add(usize::try_from(compressed_size).map_err(|_| invalid())?)
+            .ok_or_else(invalid)?;
+        let expanded_end = if flags & 0x08 != 0 {
+            let descriptor_start = if bytes.get(data_end..data_end + 4) == Some(&b"PK\x07\x08"[..]) {
+                data_end.checked_add(4).ok_or_else(invalid)?
+            } else {
+                data_end
+            };
+            let descriptor_crc = read_u32(bytes, descriptor_start).ok_or_else(invalid)?;
+            let descriptor_compressed = read_u32(bytes, descriptor_start + 4).ok_or_else(invalid)?;
+            let descriptor_expanded = read_u32(bytes, descriptor_start + 8).ok_or_else(invalid)?;
+            if descriptor_crc != crc32
+                || descriptor_compressed != compressed_size
+                || descriptor_expanded != expanded_size
+            {
+                return Err(invalid());
+            }
+            descriptor_start.checked_add(12).ok_or_else(invalid)?
+        } else {
+            let local_compressed = read_u32(bytes, local_start + 18).ok_or_else(invalid)?;
+            let local_expanded = read_u32(bytes, local_start + 22).ok_or_else(invalid)?;
+            if local_crc32 != crc32
+                || local_compressed != compressed_size
+                || local_expanded != expanded_size
+            {
+                return Err(invalid());
+            }
+            data_end
+        };
+        if local_flags != flags
+            || local_method != method
+            || bytes.get(local_name_start..local_name_start + local_name_len) != Some(name)
+            || expanded_end > central_start
+        {
+            return Err(invalid());
+        }
+        local_ranges.push((local_start, expanded_end));
+        cursor = record_end;
+    }
+    if cursor != central_end {
+        return Err(invalid());
+    }
+    local_ranges.sort_unstable_by_key(|(start, _)| *start);
+    if local_ranges
+        .windows(2)
+        .any(|ranges| ranges[0].1 > ranges[1].0)
+    {
+        return Err(invalid());
+    }
+    Ok(total_entries as usize)
+}
+
+fn is_safe_zip_entry_name(name: &[u8]) -> bool {
+    if name.is_empty()
+        || !name.is_ascii()
+        || name.contains(&0)
+        || name.contains(&b'\\')
+        || name.contains(&b':')
+        || name.starts_with(b"/")
+    {
+        return false;
+    }
+    let mut parts = name.split(|byte| *byte == b'/').peekable();
+    while let Some(part) = parts.next() {
+        let last = parts.peek().is_none();
+        if part == b"." || part == b".." || part.is_empty() && !last {
+            return false;
+        }
+    }
+    true
+}
+
+fn validate_extra_fields(bytes: &[u8], start: usize, length: usize) -> Result<(), AppError> {
+    let invalid = || {
+        AppError::BadRequest(
+            "Struktur XLSX tidak valid atau melebihi batas pemrosesan.".to_string(),
+        )
+    };
+    let end = start.checked_add(length).ok_or_else(invalid)?;
+    if end > bytes.len() {
+        return Err(invalid());
+    }
+    let mut cursor = start;
+    while cursor < end {
+        let field_id = read_u16(bytes, cursor).ok_or_else(invalid)?;
+        let field_len = usize::from(read_u16(bytes, cursor + 2).ok_or_else(invalid)?);
+        let field_end = cursor
+            .checked_add(4)
+            .and_then(|value| value.checked_add(field_len))
+            .ok_or_else(invalid)?;
+        if field_end > end || field_id == 0x0001 {
+            return Err(invalid());
+        }
+        cursor = field_end;
+    }
+    Ok(())
+}
+
+fn read_u16(bytes: &[u8], offset: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(bytes.get(offset..offset.checked_add(2)?)?.try_into().ok()?))
+}
+
+fn read_u32(bytes: &[u8], offset: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(bytes.get(offset..offset.checked_add(4)?)?.try_into().ok()?))
+}
+
+fn read_zip_entry(
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+    path: &str,
+    expanded_total: &mut usize,
+) -> Result<Vec<u8>, AppError> {
+    let invalid = || {
+        AppError::BadRequest(
+            "Struktur XLSX tidak valid atau melebihi batas pemrosesan.".to_string(),
+        )
+    };
+    let normalized_path = normalize_zip_path(path.as_bytes());
+    let index = archive
+        .file_names_raw()
+        .enumerate()
+        .find_map(|(index, name)| (normalize_zip_path(name) == normalized_path).then_some(index))
+        .ok_or_else(invalid)?;
+    let entry = archive.by_index(index).map_err(|_| invalid())?;
+    if entry.encrypted() || entry.size() > MAX_XLSX_ENTRY_BYTES as u64 {
+        return Err(invalid());
+    }
+    let remaining_total = (MAX_XLSX_EXPANDED_BYTES as usize).saturating_sub(*expanded_total);
+    let output_limit = MAX_XLSX_ENTRY_BYTES.min(remaining_total);
+    let mut output = Vec::with_capacity((entry.size() as usize).min(output_limit));
+    entry.take(output_limit as u64 + 1).read_to_end(&mut output).map_err(|_| invalid())?;
+    if output.len() > output_limit {
+        return Err(invalid());
+    }
+    *expanded_total = expanded_total.checked_add(output.len()).ok_or_else(invalid)?;
+    Ok(output)
+}
+
+fn first_workbook_sheet(xml_bytes: &[u8]) -> Result<(String, String), AppError> {
+    let invalid = || {
+        AppError::BadRequest(
+            "Struktur XLSX tidak valid atau melebihi batas pemrosesan.".to_string(),
+        )
+    };
+    let xml = std::str::from_utf8(xml_bytes).map_err(|_| invalid())?;
+    let mut first = None;
+    visit_xml_tags(xml, |tag| {
+        if xml_tag_name(tag) == "sheet" && first.is_none() {
+            first = Some((
+                xml_attribute_owned(tag, "name").ok_or_else(invalid)?,
+                xml_attribute_owned(tag, "id").ok_or_else(invalid)?,
+            ));
+        }
+        Ok(())
+    })?;
+    first.ok_or_else(invalid)
+}
+
+fn find_relationship_target(
+    xml_bytes: &[u8],
+    relationship_type: &str,
+    relationship_id: Option<&str>,
+) -> Result<String, AppError> {
+    let invalid = || {
+        AppError::BadRequest(
+            "Struktur XLSX tidak valid atau melebihi batas pemrosesan.".to_string(),
+        )
+    };
+    let xml = std::str::from_utf8(xml_bytes).map_err(|_| invalid())?;
+    let mut target = None;
+    visit_xml_tags(xml, |tag| {
+        if xml_tag_name(tag) != "Relationship" {
+            return Ok(());
+        }
+        let relation_type = xml_attribute_owned(tag, "Type").ok_or_else(invalid)?;
+        let candidate_id = xml_attribute_owned(tag, "Id");
+        if let Some(expected_id) = relationship_id {
+            if candidate_id.as_deref() == Some(expected_id) {
+                target = Some((xml_attribute_owned(tag, "Target").ok_or_else(invalid)?, relation_type));
+            }
+        } else if relation_type.ends_with(&format!("/relationships/{relationship_type}")) {
+            if target.is_some() {
+                return Err(invalid());
+            }
+            target = Some((xml_attribute_owned(tag, "Target").ok_or_else(invalid)?, relation_type));
+        }
+        Ok(())
+    })?;
+    let (target, actual_type) = target.ok_or_else(invalid)?;
+    if !actual_type.ends_with(&format!("/relationships/{relationship_type}")) {
+        return Err(invalid());
+    }
+    Ok(target)
+}
+
+
+
+fn xml_tag_name(tag: &str) -> &str {
+    tag.trim_start()
+        .split(|character: char| character.is_whitespace() || character == '/')
+        .next()
+        .unwrap_or_default()
+        .rsplit(':')
+        .next()
+        .unwrap_or_default()
+}
+
+fn visit_xml_tags(
+    xml: &str,
+    mut visit: impl FnMut(&str) -> Result<(), AppError>,
+) -> Result<(), AppError> {
+    let invalid = || {
+        AppError::BadRequest(
+            "Struktur XLSX tidak valid atau melebihi batas pemrosesan.".to_string(),
+        )
+    };
+    let mut cursor = 0;
+    while let Some(relative_start) = xml[cursor..].find('<') {
+        let start = cursor + relative_start;
+        if xml[start..].starts_with("<!--") {
+            cursor = start
+                + xml[start + 4..]
+                    .find("-->")
+                    .map(|end| end + 7)
+                    .ok_or_else(invalid)?;
+            continue;
+        }
+        if xml[start..].starts_with("<![CDATA[") {
+            cursor = start
+                + xml[start + 9..]
+                    .find("]]>")
+                    .map(|end| end + 12)
+                    .ok_or_else(invalid)?;
+            continue;
+        }
+        let mut quote = None;
+        let mut end = None;
+        for (relative_end, character) in xml[start + 1..].char_indices() {
+            match (quote, character) {
+                (Some(current), value) if current == value => quote = None,
+                (None, '\'' | '"') => quote = Some(character),
+                (None, '>') => {
+                    end = Some(start + 1 + relative_end);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let end = end.ok_or_else(invalid)?;
+        let tag = &xml[start + 1..end];
+        let trimmed = tag.trim_start();
+        if !trimmed.starts_with(['/', '!', '?']) {
+            visit(tag)?;
+        }
+        cursor = end + 1;
+    }
+    Ok(())
+}
+
+fn preflight_sheet_xml(xml_bytes: &[u8]) -> Result<usize, AppError> {
+    const MAX_SHEET_ROWS: usize = 1_024;
+    const MAX_SHEET_COLUMNS: usize = 16;
+    const MAX_SHEET_CELLS: usize = MAX_SHEET_ROWS * MAX_SHEET_COLUMNS;
+    let invalid = || {
+        AppError::BadRequest(
+            "Struktur XLSX tidak valid atau melebihi batas dimensi pemrosesan.".to_string(),
+        )
+    };
+    let xml = std::str::from_utf8(xml_bytes).map_err(|_| invalid())?;
+    let mut cell_count = 0usize;
+    let mut current_row = 0usize;
+    let mut current_col = 0usize;
+    visit_xml_tags(xml, |tag| {
+        match xml_tag_name(tag) {
+            "dimension" => {
+                let reference = xml_attribute(tag, "ref").ok_or_else(invalid)?;
+                let mut parts = reference.split(':');
+                let (start_column, start_row) = parse_cell_reference(parts.next().ok_or_else(invalid)?)
+                    .ok_or_else(invalid)?;
+                let (end_column, end_row) = match parts.next() {
+                    Some(cell) => parse_cell_reference(cell).ok_or_else(invalid)?,
+                    None => (start_column, start_row),
+                };
+                if parts.next().is_some()
+                    || start_row > end_row
+                    || start_column > end_column
+                    || end_row > MAX_SHEET_ROWS
+                    || end_column > MAX_SHEET_COLUMNS
+                {
+                    return Err(invalid());
+                }
+            }
+            "row" => {
+                let row = match xml_attribute(tag, "r") {
+                    Some(raw) => raw.parse::<usize>().ok().ok_or_else(invalid)?,
+                    None => current_row.checked_add(1).ok_or_else(invalid)?,
+                };
+                if row == 0 || row > MAX_SHEET_ROWS {
+                    return Err(invalid());
+                }
+                current_row = row;
+                current_col = 0;
+            }
+            "c" => {
+                let (column, row) = match xml_attribute(tag, "r") {
+                    Some(reference) => parse_cell_reference(reference).ok_or_else(invalid)?,
+                    None => {
+                        if current_row == 0 {
+                            return Err(invalid());
+                        }
+                        let next_col = current_col.checked_add(1).ok_or_else(invalid)?;
+                        (next_col, current_row)
+                    }
+                };
+                if row > MAX_SHEET_ROWS || column > MAX_SHEET_COLUMNS {
+                    return Err(invalid());
+                }
+                current_col = column;
+                cell_count = cell_count.checked_add(1).ok_or_else(invalid)?;
+                if cell_count > MAX_SHEET_CELLS {
+                    return Err(invalid());
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    })?;
+    Ok(cell_count)
+}
+
+fn xml_attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let bytes = tag.as_bytes();
+    let mut cursor = 0;
+    while cursor < bytes.len() {
+        while cursor < bytes.len() && (bytes[cursor].is_ascii_whitespace() || bytes[cursor] == b'/') {
+            cursor += 1;
+        }
+        let key_start = cursor;
+        while cursor < bytes.len() && !bytes[cursor].is_ascii_whitespace() && bytes[cursor] != b'=' {
+            cursor += 1;
+        }
+        if key_start == cursor {
+            cursor += 1;
+            continue;
+        }
+        let key = &tag[key_start..cursor];
+        while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+        if cursor >= bytes.len() || bytes[cursor] != b'=' {
+            continue;
+        }
+        cursor += 1;
+        while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+        let quote = *bytes.get(cursor)?;
+        if quote != b'\'' && quote != b'"' {
+            return None;
+        }
+        cursor += 1;
+        let value_start = cursor;
+        while cursor < bytes.len() && bytes[cursor] != quote {
+            cursor += 1;
+        }
+        let value_end = cursor;
+        if cursor >= bytes.len() {
+            return None;
+        }
+        cursor += 1;
+        if key.rsplit(':').next() == Some(name) {
+            return Some(&tag[value_start..value_end]);
+        }
+    }
+    None
+}
+
+fn xml_attribute_owned(tag: &str, name: &str) -> Option<String> {
+    decode_xml_attribute(xml_attribute(tag, name)?)
+}
+
+fn decode_xml_attribute(raw: &str) -> Option<String> {
+    let mut decoded = String::with_capacity(raw.len());
+    let mut cursor = 0;
+    while let Some(relative_ampersand) = raw[cursor..].find('&') {
+        let ampersand = cursor + relative_ampersand;
+        decoded.push_str(&raw[cursor..ampersand]);
+        let semicolon = raw[ampersand + 1..].find(';')? + ampersand + 1;
+        let entity = &raw[ampersand + 1..semicolon];
+        let character = match entity {
+            "amp" => '&',
+            "apos" => '\'',
+            "gt" => '>',
+            "lt" => '<',
+            "quot" => '"',
+            value if value.starts_with("#x") || value.starts_with("#X") => {
+                char::from_u32(u32::from_str_radix(&value[2..], 16).ok()?)?
+            }
+            value if value.starts_with('#') => char::from_u32(value[1..].parse().ok()?)?,
+            _ => return None,
+        };
+        decoded.push(character);
+        cursor = semicolon + 1;
+    }
+    decoded.push_str(&raw[cursor..]);
+    Some(decoded)
+}
+
+
+fn resolve_part_path(base: &str, target: &str) -> Result<String, AppError> {
+    let invalid = || {
+        AppError::BadRequest(
+            "Struktur XLSX tidak valid atau melebihi batas pemrosesan.".to_string(),
+        )
+    };
+    if target.is_empty() || target.contains(['?', '#']) {
+        return Err(invalid());
+    }
+    let path = target
+        .strip_prefix('/')
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("{base}{target}"));
+    let path = path.replace('\\', "/");
+    if path.starts_with('/') || path.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+        return Err(invalid());
+    }
+    Ok(path)
+}
+
+fn normalize_zip_path(path: &[u8]) -> Vec<u8> {
+    path.iter()
+        .map(|byte| match byte {
+            b'\\' => b'/',
+            _ => byte.to_ascii_lowercase(),
+        })
+        .collect()
+}
+
+fn parse_cell_reference(raw: &str) -> Option<(usize, usize)> {
+    let split = raw.find(|character: char| character.is_ascii_digit())?;
+    let (column, row) = raw.split_at(split);
+    if column.is_empty() || row.is_empty() || !column.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return None;
+    }
+    let column_number = column.bytes().try_fold(0usize, |value, byte| {
+        value
+            .checked_mul(26)?
+            .checked_add(usize::from(byte.to_ascii_uppercase() - b'A' + 1))
+    })?;
+    let row_number = row.parse::<usize>().ok()?;
+    if row_number == 0 {
+        return None;
+    }
+    Some((column_number, row_number))
+}
+
 fn parse_excel_workbook(bytes: Vec<u8>) -> Result<(NewFamily, Vec<NewPerson>), AppError> {
-    let mut workbook = open_workbook_auto_from_rs(Cursor::new(bytes))
-        .map_err(|err| AppError::BadRequest(format!("Gagal membaca berkas Excel: {err}")))?;
+    let expected_first_sheet = preflight_xlsx(&bytes)?;
+    let mut workbook = open_workbook_from_rs::<Xlsx<_>, _>(Cursor::new(bytes))
+        .map_err(|_| AppError::BadRequest("Gagal membaca berkas Excel.".to_string()))?;
 
     let first_sheet = workbook
         .sheet_names()
         .first()
         .cloned()
         .ok_or_else(|| AppError::BadRequest("Berkas Excel tidak memiliki lembar kerja.".to_string()))?;
+    if first_sheet != expected_first_sheet {
+        return Err(AppError::BadRequest(
+            "Struktur XLSX tidak valid atau melebihi batas pemrosesan.".to_string(),
+        ));
+    }
+
+    let mut cell_reader = workbook
+        .worksheet_cells_reader(&first_sheet)
+        .map_err(|_| AppError::BadRequest("Gagal membaca lembar kerja Excel.".to_string()))?;
+    let dimensions = cell_reader.dimensions();
+    if dimensions.start.0 > dimensions.end.0
+        || dimensions.start.1 > dimensions.end.1
+        || dimensions.end.0 >= 1_024
+        || dimensions.end.1 >= 16
+        || dimensions.len() > 1_024 * 16
+    {
+        return Err(AppError::BadRequest(
+            "Struktur XLSX tidak valid atau melebihi batas dimensi pemrosesan.".to_string(),
+        ));
+    }
+    let mut actual_cell_count = 0usize;
+    while let Some(cell) = cell_reader
+        .next_cell()
+        .map_err(|_| AppError::BadRequest("Gagal membaca lembar kerja Excel.".to_string()))?
+    {
+        let (row, column) = cell.get_position();
+        if row >= 1_024 || column >= 16 {
+            return Err(AppError::BadRequest(
+                "Struktur XLSX tidak valid atau melebihi batas dimensi pemrosesan.".to_string(),
+            ));
+        }
+        actual_cell_count = actual_cell_count
+            .checked_add(1)
+            .ok_or_else(|| AppError::BadRequest("Struktur XLSX tidak valid atau melebihi batas dimensi pemrosesan.".to_string()))?;
+        if actual_cell_count > 1_024 * 16 {
+            return Err(AppError::BadRequest(
+                "Struktur XLSX tidak valid atau melebihi batas dimensi pemrosesan.".to_string(),
+            ));
+        }
+    }
+    drop(cell_reader);
 
     let range = workbook
         .worksheet_range(&first_sheet)
-        .map_err(|err| AppError::BadRequest(format!("Gagal membaca lembar '{first_sheet}': {err}")))?;
+        .map_err(|_| AppError::BadRequest("Gagal membaca lembar kerja Excel.".to_string()))?;
+    if let (Some((start_row, start_column)), Some((end_row, end_column))) =
+        (range.start(), range.end())
+        && (start_row > end_row
+            || start_column > end_column
+            || end_row >= 1_024
+            || end_column >= 16
+            || range.used_cells().count() > 1_024 * 16)
+    {
+        return Err(AppError::BadRequest(
+            "Struktur XLSX tidak valid atau melebihi batas dimensi pemrosesan.".to_string(),
+        ));
+    }
 
     let rw_raw = cell_text(&range, 1).ok_or_else(|| {
         AppError::BadRequest("Sel D2 (RW) wajib diisi.".to_string())
@@ -460,9 +1283,7 @@ fn parse_excel_workbook(bytes: Vec<u8>) -> Result<(NewFamily, Vec<NewPerson>), A
             "Sel D4 (Alamat) maksimal 200 karakter.".to_string(),
         ));
     }
-    let kk_raw = cell_text(&range, 4).ok_or_else(|| {
-        AppError::BadRequest("Sel D5 (No KK) wajib diisi.".to_string())
-    })?;
+    let kk_raw = required_text_identifier(&range, 4, "D5 (No KK)")?;
     let kb_raw = cell_text(&range, 5).ok_or_else(|| {
         AppError::BadRequest("Sel D6 (Metode KB) wajib diisi.".to_string())
     })?;
@@ -497,7 +1318,32 @@ fn parse_excel_workbook(bytes: Vec<u8>) -> Result<(NewFamily, Vec<NewPerson>), A
         let start_row = 23 + (idx as u32) * 9;
         let label = format!("Anggota tambahan ke-{} (D{}:D{})", idx + 1, start_row + 1, start_row + 9);
         if let Some(member) = parse_excel_person_block(&range, &kk, start_row, 9, None, &label)? {
+            if member.status == "Kepala Keluarga" || member.status == "Istri" {
+                return Err(AppError::BadRequest(format!("{label}: status Kepala Keluarga dan Istri hanya boleh ditetapkan pada blok khusus.")));
+            }
             members.push(member);
+        }
+    }
+
+    let first_unsupported_row = 23 + (MAX_ADDITIONAL_MEMBERS as u32) * 9;
+    if let Some((_, last_row)) = range.end() {
+        for row in first_unsupported_row..=last_row {
+            match range.get_value((row, 3)) {
+                None | Some(Data::Empty) => {}
+                Some(Data::String(value)) if value.trim().is_empty() => {}
+                Some(Data::Error(_)) => {
+                    return Err(AppError::BadRequest(format!(
+                        "Sel D{} pada blok di luar kapasitas berisi nilai Excel yang tidak valid.",
+                        row + 1
+                    )));
+                }
+                Some(_) => {
+                    return Err(AppError::BadRequest(format!(
+                        "Sel D{} berisi data anggota di luar kapasitas {MAX_ADDITIONAL_MEMBERS}; hapus blok tambahan tersebut atau gunakan maksimal {MAX_ADDITIONAL_MEMBERS} anggota tambahan.",
+                        row + 1
+                    )));
+                }
+            }
         }
     }
 
@@ -558,7 +1404,17 @@ fn parse_excel_person_block(
     }
 
     let name = data_to_text(values[0]).unwrap_or_default();
-    let nik = data_to_text(values[1]).unwrap_or_default();
+    let nik_cell = start_row + 1;
+    let nik = match values[1] {
+        Some(Data::String(value)) => value.trim().to_string(),
+        Some(Data::Int(_) | Data::Float(_)) => {
+            return Err(AppError::BadRequest(format!(
+                "Sel D{} (NIK pada {label}) harus berupa teks agar 16 digit tetap utuh; format sel sebagai Text lalu isi ulang.",
+                nik_cell + 1
+            )));
+        }
+        _ => data_to_text(values[1]).unwrap_or_default(),
+    };
     let dob = data_to_date(values[2], &format!("D{}", start_row + 3))?;
     let gender = data_to_text(values[3]).unwrap_or_default();
     let disability = data_to_text(values[4]).unwrap_or_default();
@@ -600,6 +1456,20 @@ fn parse_excel_person_block(
 
 fn cell_text(range: &Range<Data>, row: u32) -> Option<String> {
     data_to_text(range.get_value((row, 3))).filter(|s| !s.is_empty())
+}
+
+fn required_text_identifier(
+    range: &Range<Data>,
+    row: u32,
+    label: &str,
+) -> Result<String, AppError> {
+    match range.get_value((row, 3)) {
+        Some(Data::String(value)) if !value.trim().is_empty() => Ok(value.trim().to_string()),
+        Some(Data::Int(_) | Data::Float(_)) => Err(AppError::BadRequest(format!(
+            "Sel {label} harus berupa teks agar 16 digit dan nol awal tetap utuh; format sel sebagai Text lalu isi ulang."
+        ))),
+        _ => Err(AppError::BadRequest(format!("Sel {label} wajib diisi sebagai teks."))),
+    }
 }
 
 fn data_to_text(cell: Option<&Data>) -> Option<String> {

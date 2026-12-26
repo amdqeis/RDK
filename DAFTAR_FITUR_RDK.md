@@ -1,6 +1,6 @@
 # Daftar fitur Rumah Data Cipamokolan (RDK)
 
-RDK dipakai untuk mendata keluarga dan anggotanya, memperbarui data per KK, serta melihat laporan kependudukan untuk RW 01–12. Ada **dua cara input** dan **13 tampilan Hasil Data**. Satu keluarga bisa muncul di beberapa laporan.
+RDK dipakai untuk mendata keluarga dan anggotanya, memperbarui data per KK, serta melihat laporan kependudukan untuk RW 01–12. Ada **dua cara input** dan **13 tampilan Hasial Data**. Satu keluarga bisa muncul di beberapa laporan.
 
 Gunakan bagian 1–4 sebagai daftar fungsi yang perlu dipertahankan. Bagian 5 memuat perbedaan perilaku yang perlu diselesaikan. Bagian 6–7 berisi usulan dan skenario uji untuk aplikasi baru.
 

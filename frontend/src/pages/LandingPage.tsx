@@ -6,14 +6,21 @@ import logoRdkSrc from "../assets/logo-rdk.png";
 import { AnalyticsPreviewSection } from "../components/AnalyticsPreviewSection";
 import { LandingFooter } from "../components/LandingFooter";
 import type { FooterTarget } from "../components/LandingFooter";
-import { LandingSections } from "../components/LandingSections";
 import { MobileNavbar } from "../components/MobileNavbar";
-import type { MobileNavTabId } from "../components/MobileNavbar";
+import type { MobileNavSectionId } from "../components/MobileNavbar";
 import { PipelineSection } from "../components/PipelineSection";
 
-type NavItem = "Beranda" | "Alur" | "Statistik" | "Tentang";
+type NavItem = "Beranda" | "Alur" | "Statistik";
 
-const NAV_ITEMS: NavItem[] = ["Beranda", "Alur", "Statistik", "Tentang"];
+const NAV_ITEMS: NavItem[] = ["Beranda", "Alur", "Statistik"];
+
+const CHART_SLOT_CENTERS: Partial<Record<MobileNavSectionId, number>> = {
+  statistik: 0.72,
+  usia: 1.72,
+  kb: 2.72,
+  remaja: 3.72,
+  prioritas: 4.72,
+};
 
 function RumahDataLogoMark({ className = "h-9 sm:h-11 w-auto" }: { className?: string }) {
   return (
@@ -30,8 +37,8 @@ function RumahDataLogoMark({ className = "h-9 sm:h-11 w-auto" }: { className?: s
 
 export function LandingPage() {
   const [activeNav, setActiveNav] = useState<NavItem>("Beranda");
-  const [activeMobileTab, setActiveMobileTab] = useState<MobileNavTabId>("beranda");
-  const [tentangActive, setTentangActive] = useState(false);
+  const [activeMobileSection, setActiveMobileSection] =
+    useState<MobileNavSectionId>("beranda");
   const [isLoaded, setIsLoaded] = useState(false);
 
   const parallaxTarget = useRef({ x: 0, y: 0 });
@@ -140,7 +147,6 @@ export function LandingPage() {
       const y = window.scrollY;
       const vh = Math.max(1, window.innerHeight);
 
-      const tentangEl = document.getElementById("tentang");
       const alurEl = document.getElementById("halaman-kedua");
       const analyticsEl = document.getElementById("pratinjau-analitik");
 
@@ -150,21 +156,26 @@ export function LandingPage() {
       const probe = y + vh * 0.35;
       const analyticsOpenTop = analyticsEl ? topOf(analyticsEl) + vh * 3.8 : Number.POSITIVE_INFINITY;
 
-      if (probe >= topOf(tentangEl)) {
-        setActiveNav("Tentang");
-        setTentangActive(true);
-      } else if (probe >= analyticsOpenTop) {
+      if (probe >= analyticsOpenTop && analyticsEl) {
         setActiveNav("Statistik");
-        setActiveMobileTab("statistik");
-        setTentangActive(false);
+        const panStart = topOf(analyticsEl) + vh * 3.8;
+        const panScrollable = Math.max(1, analyticsEl.offsetHeight - vh - vh * 3.8);
+        const ratio = Math.max(0, Math.min(0.999, (y - panStart) / panScrollable));
+        const slot = Math.floor(ratio * 5);
+        const slotIds: MobileNavSectionId[] = [
+          "statistik",
+          "usia",
+          "kb",
+          "remaja",
+          "prioritas",
+        ];
+        setActiveMobileSection(slotIds[slot] ?? "statistik");
       } else if (probe >= topOf(alurEl)) {
         setActiveNav("Alur");
-        setActiveMobileTab("alur");
-        setTentangActive(false);
+        setActiveMobileSection("alur");
       } else {
         setActiveNav("Beranda");
-        setActiveMobileTab("beranda");
-        setTentangActive(false);
+        setActiveMobileSection("beranda");
       }
     };
 
@@ -173,48 +184,38 @@ export function LandingPage() {
     return () => window.removeEventListener("scroll", syncActiveOnScroll);
   }, []);
 
-  const scrollToTarget = (target: FooterTarget) => {
+  const scrollToTarget = (target: FooterTarget | MobileNavSectionId) => {
     const rm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const behavior: ScrollBehavior = rm ? "auto" : "smooth";
 
     if (target === "beranda") {
       setActiveNav("Beranda");
-      setActiveMobileTab("beranda");
-      setTentangActive(false);
+      setActiveMobileSection("beranda");
       window.scrollTo({ top: 0, behavior });
       return;
     }
 
     if (target === "alur") {
       setActiveNav("Alur");
-      setActiveMobileTab("alur");
-      setTentangActive(false);
+      setActiveMobileSection("alur");
       document.getElementById("halaman-kedua")?.scrollIntoView({ behavior, block: "start" });
       return;
     }
 
-    if (target === "statistik" || target === "usia") {
+    const slotCenter = CHART_SLOT_CENTERS[target];
+    if (slotCenter !== undefined) {
       setActiveNav("Statistik");
-      setActiveMobileTab("statistik");
-      setTentangActive(false);
+      setActiveMobileSection(target);
       const section = document.getElementById("pratinjau-analitik");
       if (!section) return;
       const vh = Math.max(1, window.innerHeight);
       const panStart = vh * 3.8;
       const panScrollable = Math.max(1, section.offsetHeight - vh - panStart);
       const docTop = section.getBoundingClientRect().top + window.scrollY;
-      const slotCenter = target === "usia" ? 1.72 : 0.72;
       window.scrollTo({
         top: rm ? docTop : docTop + panStart + panScrollable * (slotCenter / 5),
         behavior,
       });
-      return;
-    }
-
-    if (target === "tentang") {
-      setActiveNav("Tentang");
-      setTentangActive(true);
-      document.getElementById("tentang")?.scrollIntoView({ behavior, block: "start" });
     }
   };
 
@@ -222,7 +223,6 @@ export function LandingPage() {
     if (item === "Beranda") scrollToTarget("beranda");
     else if (item === "Alur") scrollToTarget("alur");
     else if (item === "Statistik") scrollToTarget("statistik");
-    else if (item === "Tentang") scrollToTarget("tentang");
   };
 
   return (
@@ -273,17 +273,16 @@ export function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => scrollToTarget("statistik")}
-              className="group inline-flex items-center gap-2 bg-[#E85D24] hover:bg-[#D24B16] text-white text-[12.5px] font-medium px-4 sm:px-5 py-2.5 rounded-full border border-[#B53014]/15 shadow-[0_8px_24px_rgba(232,93,36,0.28)] transition-all duration-200 hover:-translate-y-[1px] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B53014] cursor-pointer"
+            <a
+              href="/login"
+              className="group inline-flex items-center gap-2 bg-[#E85D24] hover:bg-[#D24B16] text-white text-[12.5px] font-medium px-4 sm:px-5 py-2.5 rounded-full border border-[#B53014]/15 shadow-[0_8px_24px_rgba(232,93,36,0.28)] transition-all duration-200 hover:-translate-y-[1px] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B53014]"
             >
-              <span>Lihat Grafik</span>
+              <span>Login</span>
               <ArrowRight
                 className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
                 strokeWidth={1.9}
               />
-            </button>
+            </a>
           </div>
         </div>
       </header>
@@ -388,17 +387,13 @@ export function LandingPage() {
         <PipelineSection />
 
         <AnalyticsPreviewSection />
-
-        <LandingSections />
       </main>
 
       <LandingFooter onNavigate={scrollToTarget} />
 
       <MobileNavbar
-        activeTab={activeMobileTab}
-        onChangeTab={(tab) => scrollToTarget(tab)}
-        onTentangClick={() => scrollToTarget("tentang")}
-        tentangActive={tentangActive}
+        activeSection={activeMobileSection}
+        onSelectSection={(section) => scrollToTarget(section)}
       />
     </div>
   );

@@ -1,4 +1,7 @@
+use std::net::{IpAddr, SocketAddr};
+
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::header::{COOKIE, ORIGIN, RETRY_AFTER, SET_COOKIE};
 use axum::http::{Request, StatusCode};
 use chrono::{Duration, Utc};
@@ -12,12 +15,24 @@ use tokio::sync::OnceCell;
 use tower::ServiceExt;
 
 static INIT_DB: OnceCell<()> = OnceCell::const_new();
-const TEST_DB_URL: &str = "postgresql://key@127.0.0.1:5432/rdk_test";
-const TEST_REDIS_URL: &str = "redis://127.0.0.1:6389";
+
+fn test_db_url() -> String {
+    std::env::var("TEST_DATABASE_URL")
+        .unwrap_or_else(|_| "postgresql://key@127.0.0.1:5432/rdk_test".to_string())
+}
+
+fn test_redis_url() -> String {
+    std::env::var("TEST_REDIS_URL")
+        .unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string())
+}
+
+fn peer_addr(ip: &str) -> ConnectInfo<SocketAddr> {
+    ConnectInfo(SocketAddr::new(ip.parse::<IpAddr>().unwrap(), 12345))
+}
 
 async fn setup_app(cookie_secure: bool, redis_url: Option<&str>, rl_max: u64) -> (axum::Router, PgPool, RedisCache) {
     let config = AppConfig {
-        database_url: TEST_DB_URL.to_string(),
+        database_url: test_db_url(),
         redis_url: redis_url.map(str::to_string),
         cookie_secure,
         login_rate_limit_max: rl_max,
@@ -88,7 +103,8 @@ async fn read_json(resp: axum::response::Response) -> Value {
 
 #[tokio::test]
 async fn remember_me_session_is_permanent_and_slides_cookie() {
-    let (app, pool, redis) = setup_app(true, Some(TEST_REDIS_URL), 10).await;
+    let redis_url = test_redis_url();
+    let (app, pool, redis) = setup_app(true, Some(&redis_url), 10).await;
     let pw_hash = hash_password("secret123".to_string()).await.unwrap();
     let uid = seed_user(&pool, "auth_remember_user", &pw_hash, "01").await;
 
@@ -99,7 +115,7 @@ async fn remember_me_session_is_permanent_and_slides_cookie() {
                 .method("POST")
                 .uri("/api/auth/login")
                 .header("content-type", "application/json")
-                .header("x-forwarded-for", "10.0.0.1")
+                .extension(peer_addr("10.0.0.1"))
                 .body(Body::from(
                     json!({
                         "username": "auth_remember_user",
@@ -189,7 +205,8 @@ async fn remember_me_session_is_permanent_and_slides_cookie() {
 
 #[tokio::test]
 async fn standard_session_expires_after_24_hours_and_logout_revokes_immediately() {
-    let (app, pool, _redis) = setup_app(false, Some(TEST_REDIS_URL), 10).await;
+    let redis_url = test_redis_url();
+    let (app, pool, _redis) = setup_app(false, Some(&redis_url), 10).await;
     let pw_hash = hash_password("secret456".to_string()).await.unwrap();
     let uid = seed_user(&pool, "auth_std_user", &pw_hash, "02").await;
 
@@ -200,7 +217,7 @@ async fn standard_session_expires_after_24_hours_and_logout_revokes_immediately(
                 .method("POST")
                 .uri("/api/auth/login")
                 .header("content-type", "application/json")
-                .header("x-forwarded-for", "10.0.0.2")
+                .extension(peer_addr("10.0.0.2"))
                 .body(Body::from(
                     json!({
                         "username": "auth_std_user",
@@ -316,7 +333,7 @@ async fn standard_session_expires_after_24_hours_and_logout_revokes_immediately(
                 .method("POST")
                 .uri("/api/auth/login")
                 .header("content-type", "application/json")
-                .header("x-forwarded-for", "10.0.0.2")
+                .extension(peer_addr("10.0.0.2"))
                 .body(Body::from(
                     json!({
                         "username": "auth_std_user",
@@ -337,7 +354,7 @@ async fn standard_session_expires_after_24_hours_and_logout_revokes_immediately(
         .execute(&pool)
         .await
         .unwrap();
-    let redis = RedisCache::connect(Some(TEST_REDIS_URL)).await;
+    let redis = RedisCache::connect(Some(&redis_url)).await;
     redis.del(&format!("rdk:sess:{hash2_hex}")).await;
 
     let expired = app
@@ -362,7 +379,8 @@ async fn standard_session_expires_after_24_hours_and_logout_revokes_immediately(
 
 #[tokio::test]
 async fn legacy_bcrypt_password_upgrades_to_argon2id() {
-    let (app, pool, _redis) = setup_app(false, Some(TEST_REDIS_URL), 10).await;
+    let redis_url = test_redis_url();
+    let (app, pool, _redis) = setup_app(false, Some(&redis_url), 10).await;
     let legacy_hash = bcrypt::hash("legacy-pass", 6).unwrap();
     let uid = seed_user(&pool, "auth_bcrypt_user", &legacy_hash, "admin").await;
 
@@ -372,7 +390,7 @@ async fn legacy_bcrypt_password_upgrades_to_argon2id() {
                 .method("POST")
                 .uri("/api/auth/login")
                 .header("content-type", "application/json")
-                .header("x-forwarded-for", "10.0.0.3")
+                .extension(peer_addr("10.0.0.3"))
                 .body(Body::from(
                     json!({
                         "username": "auth_bcrypt_user",
@@ -413,7 +431,7 @@ async fn login_rate_limits_with_and_without_redis() {
                     .method("POST")
                     .uri("/api/auth/login")
                     .header("content-type", "application/json")
-                    .header("x-forwarded-for", "10.0.9.9")
+                    .extension(peer_addr("10.0.9.9"))
                     .body(Body::from(
                         json!({
                             "username": "missing_rl_user",
@@ -435,7 +453,7 @@ async fn login_rate_limits_with_and_without_redis() {
                 .method("POST")
                 .uri("/api/auth/login")
                 .header("content-type", "application/json")
-                .header("x-forwarded-for", "10.0.9.9")
+                .extension(peer_addr("10.0.9.9"))
                 .body(Body::from(
                     json!({
                         "username": "missing_rl_user",
@@ -454,7 +472,8 @@ async fn login_rate_limits_with_and_without_redis() {
 
 #[tokio::test]
 async fn password_reset_endpoints_are_disabled() {
-    let (app, _pool, _redis) = setup_app(false, Some(TEST_REDIS_URL), 10).await;
+    let redis_url = test_redis_url();
+    let (app, _pool, _redis) = setup_app(false, Some(&redis_url), 10).await;
 
     for (method, uri) in [
         ("POST", "/api/auth/forgot-password"),

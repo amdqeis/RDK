@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -9,13 +9,21 @@ use crate::domain::auth::{CachedSession, UserRecord};
 use crate::error::AppError;
 use crate::repository::redis::RedisCache;
 
-const SESSION_CACHE_TTL_SECS: i64 = 3600;
+const MAX_FALLBACK_RATE_KEYS: usize = 20_000;
+type LoginReservationMap = HashMap<String, (HashSet<String>, Instant)>;
+type SharedLoginReservationMap = Arc<Mutex<LoginReservationMap>>;
+
+#[derive(Clone)]
+pub struct LoginAttemptReservation {
+    redis_confirmed: bool,
+    token: String,
+}
 
 #[derive(Clone)]
 pub struct AuthRepo {
     pool: PgPool,
     redis: RedisCache,
-    mem_limiter: Arc<Mutex<HashMap<String, (u64, Instant)>>>,
+    mem_limiter: SharedLoginReservationMap,
     rate_limit_max: u64,
     rate_limit_ip_max: u64,
     rate_limit_window_secs: u64,
@@ -184,101 +192,99 @@ impl AuthRepo {
         Ok(result.rows_affected() > 0)
     }
 
-    pub async fn get_cached_session(&self, token_hash_hex: &str) -> Option<CachedSession> {
-        self.redis
-            .get_json(&format!("rdk:sess:{token_hash_hex}"))
-            .await
-    }
-
-    pub async fn cache_session(&self, token_hash_hex: &str, session: &CachedSession) {
-        let ttl = if session.remember_me {
-            SESSION_CACHE_TTL_SECS as u64
-        } else if let Some(expires_at) = session.expires_at {
-            let remaining = (expires_at - Utc::now()).num_seconds();
-            if remaining <= 0 {
-                return;
-            }
-            remaining.min(SESSION_CACHE_TTL_SECS) as u64
-        } else {
-            return;
-        };
-
-        self.redis
-            .set_json_ex(&format!("rdk:sess:{token_hash_hex}"), session, ttl)
-            .await;
-    }
-
-    pub async fn delete_cached_session(&self, token_hash_hex: &str) {
-        self.redis.del(&format!("rdk:sess:{token_hash_hex}")).await;
-    }
-
-    pub async fn check_login_rate_limit(
+    pub async fn reserve_login_attempt(
         &self,
         ip: &str,
         username_lower: &str,
-    ) -> Result<(), u64> {
-        let user_key = format!("rdk:rl:login:{ip}:{username_lower}");
-        let ip_key = format!("rdk:rl:login_ip:{ip}");
-
-        let (user_count, ip_count) = match (
-            self.redis.get_u64(&user_key).await,
-            self.redis.get_u64(&ip_key).await,
-        ) {
-            (Some(u), Some(i)) => (u, i),
-            _ => (self.mem_get(&user_key), self.mem_get(&ip_key)),
-        };
-
-        if user_count >= self.rate_limit_max || ip_count >= self.rate_limit_ip_max {
+        token: &str,
+    ) -> Result<LoginAttemptReservation, u64> {
+        let user_key = format!("rdk:rl:v2:login:{ip}:{username_lower}");
+        let ip_key = format!("rdk:rl:v2:login_ip:{ip}");
+        if !self.mem_reserve(&user_key, &ip_key, token) {
             return Err(self.rate_limit_window_secs);
         }
-        Ok(())
-    }
 
-    pub async fn record_login_failure(&self, ip: &str, username_lower: &str) {
-        let user_key = format!("rdk:rl:login:{ip}:{username_lower}");
-        let ip_key = format!("rdk:rl:login_ip:{ip}");
-
-        let user_res = self
+        match self
             .redis
-            .incr_with_ttl(&user_key, self.rate_limit_window_secs)
-            .await;
-        let ip_res = self
-            .redis
-            .incr_with_ttl(&ip_key, self.rate_limit_window_secs)
-            .await;
-
-        if user_res.is_none() || ip_res.is_none() {
-            self.mem_incr(&user_key);
-            self.mem_incr(&ip_key);
+            .reserve_login_attempt(
+                &user_key,
+                &ip_key,
+                self.rate_limit_max,
+                self.rate_limit_ip_max,
+                self.rate_limit_window_secs,
+                token,
+            )
+            .await
+        {
+            Some(true) => Ok(LoginAttemptReservation {
+                redis_confirmed: true,
+                token: token.to_string(),
+            }),
+            Some(false) => {
+                self.mem_release(&user_key, &ip_key, token);
+                Err(self.rate_limit_window_secs)
+            }
+            None => Ok(LoginAttemptReservation {
+                redis_confirmed: false,
+                token: token.to_string(),
+            }),
         }
     }
 
-    pub async fn clear_login_failures(&self, ip: &str, username_lower: &str) {
-        let user_key = format!("rdk:rl:login:{ip}:{username_lower}");
-        self.redis.del(&user_key).await;
-        if let Ok(mut map) = self.mem_limiter.lock() {
-            map.remove(&user_key);
+    pub async fn release_login_attempt(
+        &self,
+        ip: &str,
+        username_lower: &str,
+        reservation: LoginAttemptReservation,
+    ) {
+        let user_key = format!("rdk:rl:v2:login:{ip}:{username_lower}");
+        let ip_key = format!("rdk:rl:v2:login_ip:{ip}");
+        self.mem_release(&user_key, &ip_key, &reservation.token);
+        if reservation.redis_confirmed {
+            self.redis
+                .release_login_attempt(&user_key, &ip_key, &reservation.token)
+                .await;
         }
     }
 
-    fn mem_get(&self, key: &str) -> u64 {
+    fn mem_reserve(&self, user_key: &str, ip_key: &str, token: &str) -> bool {
         let Ok(mut map) = self.mem_limiter.lock() else {
-            return 0;
+            return false;
         };
         let now = Instant::now();
         map.retain(|_, (_, exp)| *exp > now);
-        map.get(key).map(|(c, _)| *c).unwrap_or(0)
+        let user_count = map.get(user_key).map(|(tokens, _)| tokens.len() as u64).unwrap_or(0);
+        let ip_count = map.get(ip_key).map(|(tokens, _)| tokens.len() as u64).unwrap_or(0);
+        if user_count >= self.rate_limit_max || ip_count >= self.rate_limit_ip_max {
+            return false;
+        }
+        let new_keys = usize::from(!map.contains_key(user_key))
+            + usize::from(!map.contains_key(ip_key));
+        if map.len().saturating_add(new_keys) > MAX_FALLBACK_RATE_KEYS {
+            return false;
+        }
+        let expires = now + Duration::from_secs(self.rate_limit_window_secs);
+        for key in [user_key, ip_key] {
+            let entry = map
+                .entry(key.to_string())
+                .or_insert_with(|| (HashSet::new(), expires));
+            entry.0.insert(token.to_string());
+            entry.1 = expires;
+        }
+        true
     }
 
-    fn mem_incr(&self, key: &str) {
+    fn mem_release(&self, user_key: &str, ip_key: &str, token: &str) {
         let Ok(mut map) = self.mem_limiter.lock() else {
             return;
         };
-        let now = Instant::now();
-        map.retain(|_, (_, exp)| *exp > now);
-        let expiry = now + Duration::from_secs(self.rate_limit_window_secs);
-        let entry = map.entry(key.to_string()).or_insert((0, expiry));
-        entry.0 += 1;
-        entry.1 = expiry;
+        for key in [user_key, ip_key] {
+            if let Some((tokens, _)) = map.get_mut(key) {
+                tokens.remove(token);
+                if tokens.is_empty() {
+                    map.remove(key);
+                }
+            }
+        }
     }
 }

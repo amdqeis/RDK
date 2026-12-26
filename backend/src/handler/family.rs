@@ -40,6 +40,16 @@ pub async fn get_family(
     Ok(Json(detail))
 }
 
+pub async fn add_person(
+    State(state): State<AppState>,
+    Extension(actor): Extension<AuthSession>,
+    Path(family_id): Path<i32>,
+    Json(payload): Json<UpdatePersonRequest>,
+) -> Result<(StatusCode, Json<PersonRow>), AppError> {
+    let person = state.family_service.add_person(&actor, family_id, payload).await?;
+    Ok((StatusCode::CREATED, Json(person)))
+}
+
 pub async fn update_family(
     State(state): State<AppState>,
     Extension(actor): Extension<AuthSession>,
@@ -104,14 +114,14 @@ pub async fn import_excel(
     while let Some(field) = multipart
         .next_field()
         .await
-        .map_err(|err| AppError::BadRequest(format!("Multipart tidak valid: {err}")))?
+        .map_err(|_| AppError::BadRequest("Multipart tidak valid.".to_string()))?
     {
         if field.name() == Some("file") {
             let filename = field.file_name().unwrap_or("upload.xlsx").to_string();
             let bytes = field
                 .bytes()
                 .await
-                .map_err(|err| AppError::BadRequest(format!("Gagal membaca berkas: {err}")))?;
+                .map_err(|_| AppError::BadRequest("Gagal membaca berkas.".to_string()))?;
             file_data = Some((filename, bytes.to_vec()));
             break;
         }

@@ -93,18 +93,9 @@ impl From<sqlx::Error> for AppError {
             sqlx::Error::RowNotFound => Self::NotFound("Data tidak ditemukan.".to_string()),
             sqlx::Error::Database(db_err) => {
                 let code = db_err.code().as_deref().unwrap_or_default().to_string();
-                let constraint = db_err.constraint().unwrap_or_default().to_string();
                 match code.as_str() {
                     "23505" => {
-                        if constraint.contains("kk") {
-                            Self::Conflict("Nomor KK sudah terdaftar.".to_string())
-                        } else if constraint.contains("nik") {
-                            Self::Conflict("NIK sudah terdaftar.".to_string())
-                        } else if constraint.contains("username") {
-                            Self::Conflict("Nama pengguna sudah terdaftar.".to_string())
-                        } else {
-                            Self::Conflict("Data duplikat sudah terdaftar.".to_string())
-                        }
+                        Self::Conflict("Permintaan tidak dapat disimpan.".to_string())
                     }
                     "23503" | "23514" => {
                         Self::BadRequest("Data tidak memenuhi aturan integritas.".to_string())

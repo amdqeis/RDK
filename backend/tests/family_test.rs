@@ -1,6 +1,8 @@
+use std::net::{IpAddr, SocketAddr};
 use std::process::Command;
 
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
@@ -13,13 +15,25 @@ use tokio::sync::OnceCell;
 use tower::ServiceExt;
 
 static INIT_DB: OnceCell<()> = OnceCell::const_new();
-const TEST_DB_URL: &str = "postgresql://key@127.0.0.1:5432/rdk_test";
-const TEST_REDIS_URL: &str = "redis://127.0.0.1:6389";
+
+fn test_db_url() -> String {
+    std::env::var("TEST_DATABASE_URL")
+        .unwrap_or_else(|_| "postgresql://key@127.0.0.1:5432/rdk_test".to_string())
+}
+
+fn test_redis_url() -> String {
+    std::env::var("TEST_REDIS_URL")
+        .unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string())
+}
+
+fn peer_addr(ip: &str) -> ConnectInfo<SocketAddr> {
+    ConnectInfo(SocketAddr::new(ip.parse::<IpAddr>().unwrap(), 12345))
+}
 
 async fn setup_app() -> (axum::Router, PgPool) {
     let config = AppConfig {
-        database_url: TEST_DB_URL.to_string(),
-        redis_url: Some(TEST_REDIS_URL.to_string()),
+        database_url: test_db_url(),
+        redis_url: Some(test_redis_url()),
         cookie_secure: false,
         template_dir: "../file".into(),
         cors_origin: Some("http://localhost:5173".to_string()),
@@ -61,7 +75,7 @@ async fn login_as(app: &axum::Router, pool: &PgPool, username: &str, role: &str)
                 .method("POST")
                 .uri("/api/auth/login")
                 .header(CONTENT_TYPE, "application/json")
-                .header("x-forwarded-for", format!("10.2.0.{}", uid % 200))
+                .extension(peer_addr(&format!("10.2.0.{}", uid % 200)))
                 .body(Body::from(
                     json!({ "username": username, "password": "pw123456", "remember_me": false })
                         .to_string(),
@@ -423,16 +437,30 @@ async fn rw_isolation_and_transaction_rollback_on_duplicate_nik() {
     assert_eq!(ok_rw2.status(), StatusCode::CREATED);
     let fam2_id = read_json(ok_rw2).await["family"]["id"].as_i64().unwrap();
 
-    for (method, uri) in [
-        ("GET", format!("/api/families/{fam2_id}")),
-        ("DELETE", format!("/api/families/{fam2_id}")),
+    for (method, uri, body) in [
+        ("GET", format!("/api/families/{fam2_id}"), None),
+        (
+            "PUT",
+            format!("/api/families/{fam2_id}"),
+            Some(
+                json!({
+                    "rt": "02", "address": "Blocked", "kb": "Pil", "status_hamil": false
+                })
+                .to_string(),
+            ),
+        ),
+        ("DELETE", format!("/api/families/{fam2_id}"), None),
     ] {
         let mut builder = Request::builder().method(method).uri(uri).header(COOKIE, &cookie_rw1);
-        if method == "DELETE" {
+        if method != "GET" {
             builder = builder.header("x-csrf-token", &csrf_rw1);
         }
-        let resp = app.clone().oneshot(builder.body(Body::empty()).unwrap()).await.unwrap();
-        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+        if body.is_some() {
+            builder = builder.header(CONTENT_TYPE, "application/json");
+        }
+        let req_body = body.map(Body::from).unwrap_or_else(Body::empty);
+        let resp = app.clone().oneshot(builder.body(req_body).unwrap()).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
     }
 
     let dup_nik_resp = app
@@ -784,6 +812,232 @@ sys.stdout.buffer.write(buf.getvalue())
     assert!(bad_json["message"].as_str().unwrap().contains("D4"));
 
     cleanup_family_by_kk(&pool, kk).await;
+    sqlx::query(r#"DELETE FROM "user" WHERE uid = $1"#)
+        .bind(uid)
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn all_13_physical_excel_templates_import_cleanly_and_implicit_ooxml_coords_work() {
+    let (app, pool) = setup_app().await;
+    let (cookie, csrf, uid) = login_as(&app, &pool, "xls_all13_admin", "admin").await;
+    let boundary = "----rdkall13boundary";
+
+    let mut template_names = vec!["Form_Data_Keluarga_admin.xlsx".to_string()];
+    for rw in 1..=12 {
+        template_names.push(format!("Form_Data_Keluarga_RW{rw:02}.xlsx"));
+    }
+
+    for (idx, filename) in template_names.iter().enumerate() {
+        let tpl_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri(format!("/api/templates/{filename}"))
+                    .header(COOKIE, &cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(tpl_resp.status(), StatusCode::OK, "download failed for {filename}");
+        let tpl_bytes = tpl_resp.into_body().collect().await.unwrap().to_bytes();
+
+        let is_admin_tpl = filename == "Form_Data_Keluarga_admin.xlsx";
+        let kk = format!("327399000000{:04}", idx + 1);
+        let nik = format!("327398000000{:04}", idx + 1);
+        let mut updates = vec![
+            ("D3", "01"),
+            ("D4", "Jl. Verifikasi Templat"),
+            ("D5", kk.as_str()),
+            ("D6", "lud"),
+            ("D7", "Tidak"),
+            ("D8", "Kepala Uji"),
+            ("D9", nik.as_str()),
+            ("D10", "1990-02-15"),
+            ("D11", "L"),
+            ("D12", "Tidak"),
+            ("D13", "SMA"),
+            ("D14", " Menikah"),
+            ("D15", "Wiraswasta"),
+        ];
+        if is_admin_tpl {
+            updates.push(("D2", "01"));
+        }
+
+        let mut py_dict = String::from("{");
+        for (k, v) in &updates {
+            py_dict.push_str(&format!("{k:?}: {v:?},"));
+        }
+        py_dict.push('}');
+
+        let script = format!(
+            r#"
+import io, sys, zipfile, xml.etree.ElementTree as ET
+NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+ET.register_namespace("", NS)
+raw = sys.stdin.buffer.read()
+updates = {py_dict}
+with zipfile.ZipFile(io.BytesIO(raw), "r") as zin:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                root = ET.fromstring(data)
+                ns = "{{" + NS + "}}"
+                sheet_data = root.find(ns + "sheetData")
+                rows_by_num = {{int(r.attrib["r"]): r for r in sheet_data.findall(ns + "row")}}
+                for ref, val in updates.items():
+                    row_num = int("".join(ch for ch in ref if ch.isdigit()))
+                    row_el = rows_by_num.get(row_num)
+                    if row_el is None:
+                        row_el = ET.SubElement(sheet_data, ns + "row", {{"r": str(row_num)}})
+                        rows_by_num[row_num] = row_el
+                    cell_el = None
+                    for c in row_el.findall(ns + "c"):
+                        if c.attrib.get("r") == ref:
+                            cell_el = c
+                            break
+                    if cell_el is None:
+                        cell_el = ET.SubElement(row_el, ns + "c", {{"r": ref}})
+                    for child in list(cell_el):
+                        cell_el.remove(child)
+                    cell_el.attrib["t"] = "inlineStr"
+                    is_el = ET.SubElement(cell_el, ns + "is")
+                    t_el = ET.SubElement(is_el, ns + "t")
+                    t_el.text = val
+                data = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+            zout.writestr(item, data)
+sys.stdout.buffer.write(buf.getvalue())
+"#
+        );
+
+        let mut child = Command::new("python3")
+            .arg("-c")
+            .arg(&script)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("spawn python3 template populator");
+        use std::io::Write;
+        child.stdin.as_mut().unwrap().write_all(&tpl_bytes).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "python3 failed for {filename}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+
+        let dry_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/import/excel?dry_run=true")
+                    .header(CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+                    .header(COOKIE, &cookie)
+                    .header("x-csrf-token", &csrf)
+                    .body(Body::from(multipart_body(boundary, filename, &out.stdout)))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(dry_resp.status(), StatusCode::OK, "dry-run failed for {filename}");
+        let dry_json = read_json(dry_resp).await;
+        assert_eq!(dry_json["committed"], false);
+        assert_eq!(dry_json["member_count"], 1);
+        let expected_rw = if is_admin_tpl {
+            "01".to_string()
+        } else {
+            format!("{idx:02}")
+        };
+        assert_eq!(dry_json["family"]["rw"], expected_rw, "rw mismatch for {filename}");
+        assert_eq!(dry_json["family"]["kb"], "IUD", "kb normalization mismatch for {filename}");
+    }
+
+    // Verify implicit OOXML coordinates (omitted r attributes on <row> and <c>)
+    let implicit_script = r#"
+import io, sys, zipfile
+rows = {
+    2: "01", 3: "02", 4: "Jl. Implicit", 5: "0987654321098765", 6: "Pil", 7: "Tidak",
+    8: "Implicit Head", 9: "0987654321098766", 10: "1991-01-01", 11: "Laki-laki",
+    12: "Tidak", 13: "SMA", 14: "Menikah", 15: "Wiraswasta",
+}
+row_xml = ['<row><c/><c/><c/><c/></row>']
+for r in range(2, 16):
+    val = rows[r]
+    row_xml.append(f'<row><c/><c/><c/><c t="inlineStr"><is><t>{val}</t></is></c></row>')
+sheet = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    '<sheetData>' + ''.join(row_xml) + '</sheetData></worksheet>'
+)
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
+    z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+    z.writestr("xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>')
+    z.writestr("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+    z.writestr("xl/worksheets/sheet1.xml", sheet)
+sys.stdout.buffer.write(buf.getvalue())
+"#;
+    let implicit_out = Command::new("python3").arg("-c").arg(implicit_script).output().unwrap();
+    assert!(implicit_out.status.success());
+    let implicit_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/import/excel?dry_run=true")
+                .header(CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+                .header(COOKIE, &cookie)
+                .header("x-csrf-token", &csrf)
+                .body(Body::from(multipart_body(boundary, "implicit.xlsx", &implicit_out.stdout)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(implicit_resp.status(), StatusCode::OK);
+    let implicit_json = read_json(implicit_resp).await;
+    assert_eq!(implicit_json["family"]["kk"], "0987654321098765");
+
+    // Verify exceeding 16 columns is still rejected even with implicit coordinates
+    let wide_script = r#"
+import io, sys, zipfile
+cells = ''.join('<c/>' for _ in range(17))
+sheet = f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row>{cells}</row></sheetData></worksheet>'
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
+    z.writestr("_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+    z.writestr("xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>')
+    z.writestr("xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+    z.writestr("xl/worksheets/sheet1.xml", sheet)
+sys.stdout.buffer.write(buf.getvalue())
+"#;
+    let wide_out = Command::new("python3").arg("-c").arg(wide_script).output().unwrap();
+    assert!(wide_out.status.success());
+    let wide_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/import/excel?dry_run=true")
+                .header(CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+                .header(COOKIE, &cookie)
+                .header("x-csrf-token", &csrf)
+                .body(Body::from(multipart_body(boundary, "wide.xlsx", &wide_out.stdout)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(wide_resp.status(), StatusCode::BAD_REQUEST);
+
     sqlx::query(r#"DELETE FROM "user" WHERE uid = $1"#)
         .bind(uid)
         .execute(&pool)

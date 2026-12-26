@@ -6,7 +6,6 @@
 
 <div align="center">
 
-[![Live](https://img.shields.io/badge/LIVE-rdk.cipamokolan.id-E85D24?style=for-the-badge&logo=googlechrome&logoColor=FFF4EA&labelColor=4A2516)](https://rdk.cipamokolan.id)
 ![Last Commit](https://img.shields.io/github/last-commit/amdqeis/RDK?style=for-the-badge&color=DA511C&logo=git&logoColor=FFF4EA&labelColor=4A2516)
 [![CI Status](https://img.shields.io/github/actions/workflow/status/amdqeis/RDK/main_rdk.yml?branch=main&style=for-the-badge&color=C74217&logo=githubactions&logoColor=FFF4EA&label=CI&labelColor=4A2516)](https://github.com/amdqeis/RDK/actions/workflows/main_rdk.yml)
 ![Repo Size](https://img.shields.io/github/repo-size/amdqeis/RDK?style=for-the-badge&color=B53014&logo=files&logoColor=FFF4EA&label=SIZE&labelColor=4A2516)
@@ -17,9 +16,6 @@
   <h2>• overview •</h2>
 </div>
 
-> [!NOTE]
-> Aplikasi aktif berjalan di [rdk.cipamokolan.id](https://rdk.cipamokolan.id) dengan runtime **React 19 + TypeScript** di frontend dan **Rust + Axum** di backend, didukung **PostgreSQL 16** untuk data utama serta **Valkey 8** untuk rate limiting. Arsip implementasi Flask/Jinja lama tetap dapat dirujuk pada commit [614ccbaa](https://github.com/amdqeis/RDK/tree/614ccbaa399c30cb1ed95dcf54a511e23e6ee561).
-
 <details>
   <summary>Features</summary>
 
@@ -28,7 +24,6 @@
   - **Manajemen Keluarga & Anggota (CRUD)**: filter server-side (`RW`, `RT`, metode KB, tanggal acuan), pencarian trigram (`pg_trgm`) pada nomor KK/nama/wilayah, panel rincian anggota, dan form ubah/hapus inline.
   - **Input Manual & Impor Excel**: formulir input manual 1 KK dengan bagian istri opsional dan hingga 10 anggota tambahan, unduh 13 templat Excel (`RW 01`–`12` dan admin), serta impor `.xlsx` dengan pratinjau `dry_run`.
   - **Autentikasi & RBAC**: login berbasis cookie `HttpOnly`, proteksi CSRF, pembatasan percobaan login, serta cakupan akses sesuai peran (`superadmin`, `admin`, dan petugas RW `01`–`12`).
-  - **Kompatibilitas Rute Lama**: pengalihan otomatis bookmark lama (`/hasil-data`, `/input-data`, `/page/0`–`/page/12`) menuju rute SPA baru.
 
 </details>
 
@@ -39,7 +34,7 @@
   | --- | --- | --- |
   | Frontend | React 19, TypeScript, Vite 8, Tailwind CSS 4, Lucide React | SPA landing, autentikasi, dashboard, formulir input, dan tabel laporan |
   | Backend | Rust (Edition 2024), Axum 0.8, Tokio, SQLx 0.8 | REST API, penyajian berkas statis `frontend/dist`, validasi, dan migrasi SQL |
-  | Security & Auth | Argon2id, Bcrypt (auto-rehash), `HttpOnly` cookie, CSRF token | Hashing kata sandi, sesi persisten di PostgreSQL, dan proteksi mutasi |
+  | Security & Auth | Argon2id, `HttpOnly` cookie, CSRF token | Hashing kata sandi, sesi persisten di PostgreSQL, dan proteksi mutasi |
   | Data & Cache | PostgreSQL 16 (`pg_trgm`), Valkey 8 / Redis | Penyimpanan data keluarga/penduduk, indeks trigram, dan rate limiting login |
   | Excel Processing | `calamine`, `rust_xlsxwriter` | Parsing impor `.xlsx` berbasis posisi sel dan pembuatan ekspor laporan XLSX |
   | Container & Proxy | Docker, Docker Compose, Caddy | Packaging single-container, kompresi `gzip`/`zstd`, TLS, dan header keamanan |
@@ -48,7 +43,7 @@
 </details>
 
 <details>
-  <summary>Quick start (prerequisites & installation)</summary>
+  <summary>Quick start (prerequisites &amp; installation)</summary>
 
   Prasyarat:
   - Node.js 22 dan pnpm 10
@@ -89,7 +84,7 @@
 </details>
 
 <details>
-  <summary>Repository structure & architecture overview</summary>
+  <summary>Repository structure &amp; architecture overview</summary>
 
   ```text
   .
@@ -97,7 +92,6 @@
   │   ├── Cargo.toml
   │   ├── migrations/              # Skema PostgreSQL, indeks pg_trgm, dan covering index
   │   ├── src/
-  │   │   ├── bin/migrate_legacy.rs # CLI migrasi data dari skema Flask lama
   │   │   ├── config.rs            # Pembacaan konfigurasi environment
   │   │   ├── domain/              # Enum kanonik, tipe auth, family, dan report
   │   │   ├── handler/             # Handler HTTP & middleware auth/CSRF/origin
@@ -112,14 +106,12 @@
   │       ├── data/                # Client API & definisi 13 laporan
   │       └── pages/               # LandingPage, LoginPage, DashboardPage
   ├── file/                        # 13 templat Excel (RW01-RW12 dan admin)
-  ├── docs/                        # Video dan GIF demo fitur untuk README
+  ├── docs/                        # Aset preview aplikasi
   ├── .github/workflows/main_rdk.yml # Pipeline CI/CD verifikasi dan publish GHCR
   ├── Caddyfile                    # Konfigurasi reverse proxy produksi
   ├── Dockerfile                   # Build multi-stage frontend + backend Rust
   ├── docker-compose.yml           # Orkestrasi layanan web dan Valkey
-  ├── DEPLOYMENT.md                # Panduan deployment produksi dan migrasi data lama
-  ├── DAFTAR_FITUR_RDK.md          # Dokumentasi inventaris fitur RDK
-  └── DESIGN.md                    # Acuan sistem desain antarmuka
+  └── DEPLOYMENT.md                # Panduan deployment produksi
   ```
 
   Alur arsitektur sistem:
@@ -145,52 +137,30 @@
 </details>
 
 <div align="center">
-  <h2>• demo &amp; preview •</h2>
+  <h2>• preview •</h2>
 </div>
 
-Live: [rdk.cipamokolan.id](https://rdk.cipamokolan.id) | Runtime: React 19 + Rust Axum | Scope: RW 01–12
-
-| Dashboard Kependudukan & 13 Laporan (18s) | Pengelolaan Data, Input Manual & Impor Excel (19s) |
+| Dashboard Kependudukan & Laporan Analitik | Pengelolaan Data, Input Manual & Impor Excel |
 | :---: | :---: |
-| <img src="docs/demo-dashboard-laporan.gif" alt="Demo Dashboard dan Laporan RDK" /> | <img src="docs/demo-data-input.gif" alt="Demo Pengelolaan Data dan Input RDK" /> |
-| [Tonton video penuh (MP4)](docs/demo-dashboard-laporan.mp4) | [Tonton video penuh (MP4)](docs/demo-data-input.mp4) |
-
-<details>
-  <summary>Demo breakdown</summary>
-
-  Kedua rekaman dijalankan menggunakan database PostgreSQL lokal terisi **195 keluarga** dan **771 jiwa** lintas RW 01–12, dimulai langsung dari fitur utama tanpa adegan login.
-
-  **1. Dashboard Kependudukan dan Laporan Analitik (18s)**
-  - 9 kartu KPI penduduk, filter tanggal acuan, dan grafik batang KK serta jiwa per RW (`01`–`12`).
-  - Navigasi 13 laporan kependudukan (`Utama`, `Keluarga`, `Individu`, `KB`) dengan tombol ekspor `CSV` dan `XLSX`.
-  - Rekapitulasi tersinkronisasi untuk `1. Keluarga PUS`, `10. Kelompok KB` (8 metode KB dan `Tidak Menggunakan KB`), serta tabel individu `9. Kelompok Lansia`.
-
-  **2. Pengelolaan Data Keluarga, Input Manual, dan Impor Excel (19s)**
-  - Filter server-side (`RW 01`, `RT`, metode KB, pencarian) pada `Hasil Data Keluarga`.
-  - Panel `Rincian` keluarga dengan daftar anggota, aksi `Ubah`/`Hapus`, `Tambah anggota`, dan form inline `Ubah keluarga`.
-  - Formulir `Input Manual (1 KK)` dengan toggle `Tambahkan Data Istri` yang memperbarui ringkasan jiwa secara langsung.
-  - Tab `Impor Excel` dengan panduan struktur sel, pilihan templat RW/admin, `Unduh templat`, dan area unggah `.xlsx`.
-
-</details>
+| <img src="docs/demo-dashboard-laporan.gif" alt="Preview Dashboard dan Laporan RDK" /> | <img src="docs/demo-data-input.gif" alt="Preview Pengelolaan Data dan Input RDK" /> |
 
 <div align="center">
   <h2>• api, authentication &amp; configuration •</h2>
 </div>
 
 <details>
-  <summary>Authentication, CSRF &amp; role-based access</summary>
+  <summary>Authentication &amp; role-based access</summary>
 
   - **Sesi persisten di PostgreSQL**: login menerbitkan cookie `rdk_session` (`HttpOnly`, `SameSite=Lax`, `Secure` mengikuti `COOKIE_SECURE`). Masa berlaku standar adalah 24 jam (`86400` detik), atau `34560000` detik (~400 hari) ketika `remember_me` aktif.
   - **Proteksi CSRF & Origin**: selain `rdk_session`, server mengirim cookie `rdk_csrf`. Setiap permintaan mutasi (`POST`, `PUT`, `PATCH`, `DELETE`) pada endpoint terproteksi wajib menyertakan header `x-csrf-token` yang cocok (constant-time check) dan lolos pemeriksaan header `Origin` terhadap `CORS_ORIGIN` atau `Host`.
-  - **Password hashing**: kata sandi baru memakai `Argon2id`. Hash `bcrypt` warisan aplikasi lama tetap diterima saat login lalu otomatis di-rehash ke `Argon2id`.
+  - **Password hashing**: kata sandi di-hash menggunakan `Argon2id`.
   - **Rate limiting login**: dibatasi per username (`LOGIN_RATE_LIMIT_MAX`, default `10`) dan per IP (`LOGIN_RATE_LIMIT_IP_MAX`, default `30`) dalam jendela `LOGIN_RATE_LIMIT_WINDOW_SECS` (default `900` detik) menggunakan Valkey/Redis, dengan fallback in-memory terbatas bila Valkey tidak tersedia.
   - **Pembatasan peran (RBAC)**: `superadmin` dan `admin` mengakses seluruh RW (`01`–`12`), sedangkan akun petugas RW hanya dapat membaca dan memodifikasi wilayah RW miliknya.
-  - **Reset kata sandi**: endpoint `/api/auth/forgot-password` dan `/api/auth/reset-password` sementara dinonaktifkan (mengembalikan HTTP `410 Gone`).
 
 </details>
 
 <details>
-  <summary>API endpoints &amp; request/response examples</summary>
+  <summary>API endpoints &amp; examples</summary>
 
   | Method | Endpoint | Auth | Description |
   | --- | --- | --- | --- |
@@ -207,17 +177,6 @@ Live: [rdk.cipamokolan.id](https://rdk.cipamokolan.id) | Runtime: React 19 + Rus
   | `GET` | `/api/templates/{filename}` | Session | Unduh templat Excel RW atau admin dari `TEMPLATE_DIR` |
   | `GET` | `/api/{report}` | Session | 13 laporan paginasi server-side (`all-data`, `pus`, `ibu-hamil`, `balita`, `remaja`, `lansia`, `kelompok-balita`, `kelompok-remaja`, `kelompok-usia-subur`, `kelompok-usia-lansia`, `kelompok-kb`, `keluarga-disabilitas`, `keluarga-putus-sekolah`) |
   | `GET` | `/api/export/{report}` | Session | Ekspor laporan ke `csv` atau `xlsx` sesuai filter aktif |
-
-  Contoh `GET /api/health` (`200 OK`):
-
-  ```json
-  {
-    "status": "ok",
-    "service": "rdk-backend",
-    "database": "up",
-    "redis": "up"
-  }
-  ```
 
   Contoh `POST /api/auth/login`:
 
@@ -327,7 +286,7 @@ Live: [rdk.cipamokolan.id](https://rdk.cipamokolan.id) | Runtime: React 19 + Rus
 </div>
 
 <details>
-  <summary>Testing &amp; continuous integration (CI)</summary>
+  <summary>Testing &amp; CI</summary>
 
   Pengujian lokal:
 
@@ -352,12 +311,12 @@ Live: [rdk.cipamokolan.id](https://rdk.cipamokolan.id) | Runtime: React 19 + Rus
 </details>
 
 <details>
-  <summary>Deployment &amp; legacy migration</summary>
+  <summary>Deployment</summary>
 
   - **Docker Compose**: `docker-compose.yml` menjalankan `valkey/valkey:8-alpine` (`rdk-redis`) dan `web` (`rdk-app`) yang membaca `.env`, memakai jaringan internal dan jaringan eksternal `caddy_net`, serta memiliki healthcheck ke `http://127.0.0.1:8000/api/health`.
   - **Caddy Reverse Proxy**: `Caddyfile` meneruskan `{$DOMAIN}` ke `web:8000` dengan kompresi `gzip`/`zstd`, batas body request `25MB`, dan header keamanan (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, menghapus `Server`).
   - **Container Image**: dipublikasikan otomatis ke `ghcr.io/amdqeis/rdk` untuk deployment di VPS produksi.
-  - **Migrasi data lama**: gunakan CLI Rust `migrate_legacy` (`backend/src/bin/migrate_legacy.rs`) untuk audit dan migrasi skema lama. Lihat panduan langkah demi langkah di [DEPLOYMENT.md](DEPLOYMENT.md).
+  - Panduan deployment lengkap tersedia di [DEPLOYMENT.md](DEPLOYMENT.md).
 
 </details>
 
@@ -368,12 +327,11 @@ Live: [rdk.cipamokolan.id](https://rdk.cipamokolan.id) | Runtime: React 19 + Rus
 <details>
   <summary>Versioning &amp; changelog</summary>
 
-  Proyek ini mengacu pada pola **Semantic Versioning** (`MAJOR.MINOR.PATCH`), meskipun rilis saat ini masih dilacak melalui commit branch `main` dan tag image SHA pada GHCR (belum memiliki berkas `CHANGELOG.md` terpisah).
+  Proyek ini mengacu pada pola **Semantic Versioning** (`MAJOR.MINOR.PATCH`), dengan rilis aktif dilacak melalui branch `main` dan tag image SHA pada GHCR.
 
-  | Milestone | Summary |
+  | Version | Summary |
   | --- | --- |
-  | `v2.x` (aktif, `main`) | Redesign penuh ke Rust + Axum dan React 19 + TypeScript, dukungan Valkey, pipeline CI/CD GHCR, cutover produksi ke `rdk.cipamokolan.id`, pembersihan aset Flask lama, serta video demo per fitur di README |
-  | `v1.x` (arsip `614ccbaa`) | Implementasi awal berbasis Flask, Jinja2, SQLAlchemy, dan PostgreSQL dengan Docker Compose |
+  | `v2.x` (aktif) | Runtime Rust + Axum dan React 19 + TypeScript, PostgreSQL 16 (`pg_trgm`), dukungan Valkey, pipeline CI/CD GHCR, serta ekspor dan impor Excel tervalidasi |
 
 </details>
 
@@ -403,12 +361,3 @@ Live: [rdk.cipamokolan.id](https://rdk.cipamokolan.id) | Runtime: React 19 + Rus
   Repositori ini belum menyertakan berkas `LICENSE` secara eksplisit. Seluruh hak cipta atas kode sumber dan aset tetap berada pada pemilik repositori hingga lisensi resmi ditambahkan.
 
 </details>
-
-<div align="center">
-  <h2>• documentation •</h2>
-</div>
-
-- [DEPLOYMENT.md](DEPLOYMENT.md) — panduan deployment produksi, cutover, dan migrasi data lama
-- [DAFTAR_FITUR_RDK.md](DAFTAR_FITUR_RDK.md) — inventaris fitur dan kebutuhan fungsional RDK
-- [DESIGN.md](DESIGN.md) — panduan sistem desain antarmuka RDK
-- [Arsip Flask/Jinja (614ccbaa)](https://github.com/amdqeis/RDK/tree/614ccbaa399c30cb1ed95dcf54a511e23e6ee561) — snapshot implementasi sebelumnya

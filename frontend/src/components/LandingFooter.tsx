@@ -2,7 +2,7 @@ import { ArrowUpRight } from "lucide-react";
 
 import logoRdkSrc from "../assets/logo-rdk.png";
 
-export type FooterTarget = "beranda" | "alur" | "statistik" | "usia" | "tentang";
+export type FooterTarget = "beranda" | "alur" | "statistik" | "usia";
 
 interface LandingFooterProps {
   onNavigate: (target: FooterTarget) => void;
@@ -106,19 +106,19 @@ export function LandingFooter({ onNavigate }: LandingFooterProps) {
                   <li>
                     <button
                       type="button"
-                      onClick={() => onNavigate("statistik")}
+                      onClick={() => onNavigate("alur")}
                       className="min-h-[28px] inline-flex items-center text-[#E6CFC0]/80 hover:text-[#F07336] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85D24] rounded-sm"
                     >
-                      Statistik grafik
+                      Alur sistem
                     </button>
                   </li>
                   <li>
                     <button
                       type="button"
-                      onClick={() => onNavigate("tentang")}
+                      onClick={() => onNavigate("statistik")}
                       className="min-h-[28px] inline-flex items-center text-[#E6CFC0]/80 hover:text-[#F07336] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85D24] rounded-sm"
                     >
-                      Tentang RDK
+                      Statistik grafik
                     </button>
                   </li>
                 </ul>
@@ -147,15 +147,6 @@ export function LandingFooter({ onNavigate }: LandingFooterProps) {
                       className="min-h-[28px] inline-flex items-center text-[#E6CFC0]/80 hover:text-[#F07336] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85D24] rounded-sm"
                     >
                       Rekap RW 01–12
-                    </button>
-                  </li>
-                  <li>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate("tentang")}
-                      className="min-h-[28px] inline-flex items-center text-[#E6CFC0]/80 hover:text-[#F07336] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E85D24] rounded-sm"
-                    >
-                      Privasi data
                     </button>
                   </li>
                 </ul>

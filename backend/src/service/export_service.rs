@@ -1,23 +1,97 @@
 use rust_xlsxwriter::{Format, Workbook, Worksheet, XlsxError};
+use std::io::{Cursor, Seek, SeekFrom, Write};
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 
 use crate::domain::auth::AuthSession;
-use crate::domain::enums::{KB_METHODS, KB_NONE, normalize_rw};
+use crate::domain::enums::{KB_METHODS, KB_NONE};
 use crate::domain::report::{
     ExportFamilyRow, ExportMemberRow, ExportQuery, NormalizedReportParams, ReportQuery,
     ReportSummary, ReportTarget,
 };
 use crate::error::AppError;
 use crate::repository::report_repo::{MAX_EXPORT_ROWS, ReportRepo};
-use crate::service::report_service::normalize_params;
+use crate::service::report_service::{apply_scope_filters, normalize_params};
 
 #[derive(Clone)]
 pub struct ExportService {
     repo: ReportRepo,
+    export_permits: Arc<Semaphore>,
 }
 
 impl ExportService {
     pub fn new(repo: ReportRepo) -> Self {
-        Self { repo }
+        Self {
+            repo,
+            export_permits: Arc::new(Semaphore::new(1)),
+        }
+    }
+
+    pub async fn export_report_csv(
+        &self,
+        actor: &AuthSession,
+        report_param: &str,
+        query: ExportQuery,
+    ) -> Result<(String, Vec<u8>), AppError> {
+        let _permit = self
+            .export_permits
+            .acquire()
+            .await
+            .map_err(|_| AppError::Internal("CSV export limiter is closed.".to_string()))?;
+        let target = ReportTarget::parse_slug(report_param)
+            .ok_or_else(|| AppError::NotFound("Laporan tidak ditemukan.".to_string()))?;
+        let mut params = normalize_params(ReportQuery {
+            page: 1,
+            page_size: 1,
+            search: query.search,
+            sort_by: query.sort_by,
+            sort_dir: query.sort_dir,
+            reference_date: query.reference_date,
+            rw: query.rw,
+            rt: query.rt,
+            kb: query.kb,
+        })?;
+        apply_scope_filters(actor, &mut params)?;
+        let rw_scope = params.rw_filter.clone().or_else(|| actor.role.rw_filter());
+        params.page_size = MAX_EXPORT_ROWS + 1;
+        params.offset = 0;
+
+        let values = match target {
+            ReportTarget::Family(kind) => {
+                let rows = self
+                    .repo
+                    .csv_family_rows(kind, actor.role.rw_filter().as_deref(), &params)
+                    .await?;
+                if rows.len() as i64 > MAX_EXPORT_ROWS {
+                    return Err(export_too_large());
+                }
+                build_family_csv(&rows)?
+            }
+            ReportTarget::Person(kind) => {
+                let rows = self
+                    .repo
+                    .csv_person_rows(kind, actor.role.rw_filter().as_deref(), &params)
+                    .await?;
+                if rows.len() as i64 > MAX_EXPORT_ROWS {
+                    return Err(export_too_large());
+                }
+                build_person_csv(&rows)?
+            }
+        };
+        if values.len() > MAX_EXPORT_BYTES {
+            return Err(export_too_large());
+        }
+        let scope_file_tag = rw_scope
+            .as_deref()
+            .map(|rw| format!("RW{rw}"))
+            .unwrap_or_else(|| "SemuaRW".to_string());
+        let filename = format!(
+            "RDK_{}_{}_{}.csv",
+            target.slug(),
+            scope_file_tag,
+            params.reference_date.format("%Y-%m-%d")
+        );
+        Ok((filename, values))
     }
 
     pub async fn export_report_xlsx(
@@ -26,25 +100,14 @@ impl ExportService {
         report_param: &str,
         query: ExportQuery,
     ) -> Result<(String, Vec<u8>), AppError> {
+        let permit = self
+            .export_permits
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| AppError::Internal("Export limiter is closed.".to_string()))?;
         let target = ReportTarget::parse_slug(report_param)
             .ok_or_else(|| AppError::NotFound("Laporan tidak ditemukan.".to_string()))?;
-
-        let requested_rw = query
-            .rw
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        let rw_scope = if let Some(raw_rw) = requested_rw {
-            let norm_rw = normalize_rw(raw_rw)?;
-            if !actor.role.can_access_rw(&norm_rw) {
-                return Err(AppError::Forbidden(
-                    "Anda tidak memiliki akses ke wilayah RW tersebut.".to_string(),
-                ));
-            }
-            Some(norm_rw)
-        } else {
-            actor.role.rw_filter()
-        };
 
         let mut params = normalize_params(ReportQuery {
             page: 1,
@@ -53,7 +116,12 @@ impl ExportService {
             sort_by: query.sort_by,
             sort_dir: query.sort_dir,
             reference_date: query.reference_date,
+            rw: query.rw,
+            rt: query.rt,
+            kb: query.kb,
         })?;
+        apply_scope_filters(actor, &mut params)?;
+        let rw_scope = params.rw_filter.clone().or_else(|| actor.role.rw_filter());
         params.page_size = MAX_EXPORT_ROWS;
         params.offset = 0;
 
@@ -76,9 +144,10 @@ impl ExportService {
             ReportTarget::Family(kind) => {
                 let (summary, families, members) = self
                     .repo
-                    .export_family_report(kind, rw_scope.as_deref(), &params)
+                    .export_family_report(kind, actor.role.rw_filter().as_deref(), &params)
                     .await?;
                 tokio::task::spawn_blocking(move || {
+                    let _permit = permit;
                     build_family_workbook(target, &wilayah_display, &params, &summary, &families, members.as_deref())
                 })
                 .await
@@ -87,18 +156,185 @@ impl ExportService {
             ReportTarget::Person(kind) => {
                 let (summary, persons) = self
                     .repo
-                    .export_person_report(kind, rw_scope.as_deref(), &params)
+                    .export_person_report(kind, actor.role.rw_filter().as_deref(), &params)
                     .await?;
                 tokio::task::spawn_blocking(move || {
+                    let _permit = permit;
                     build_person_workbook(target, &wilayah_display, &params, &summary, &persons)
                 })
                 .await
                 .map_err(|err| AppError::Internal(err.to_string()))??
             }
         };
+        if bytes.len() > MAX_EXPORT_BYTES {
+            return Err(export_too_large());
+        }
 
         Ok((filename, bytes))
     }
+}
+
+const MAX_EXPORT_BYTES: usize = 32 * 1024 * 1024;
+const EXPORT_BYTE_BUDGET_MARKER: &str = "rdk_export_byte_budget_exceeded";
+
+fn export_too_large() -> AppError {
+    AppError::BadRequest(format!(
+        "Ekspor melebihi batas 100000 baris atau {} MiB. Persempit filter dan coba lagi.",
+        MAX_EXPORT_BYTES / (1024 * 1024)
+    ))
+}
+
+struct BoundedCursor {
+    cursor: Cursor<Vec<u8>>,
+}
+
+impl BoundedCursor {
+    fn new() -> Self {
+        Self {
+            cursor: Cursor::new(Vec::new()),
+        }
+    }
+
+    fn into_inner(self) -> Vec<u8> {
+        self.cursor.into_inner()
+    }
+}
+
+impl Write for BoundedCursor {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        let end = (self.cursor.position() as usize).saturating_add(buffer.len());
+        if end > MAX_EXPORT_BYTES {
+            return Err(std::io::Error::other(EXPORT_BYTE_BUDGET_MARKER));
+        }
+        self.cursor.write(buffer)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.cursor.flush()
+    }
+}
+
+impl Seek for BoundedCursor {
+    fn seek(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+        let previous = self.cursor.position();
+        let next = self.cursor.seek(position)?;
+        if next as usize > MAX_EXPORT_BYTES {
+            self.cursor.set_position(previous);
+            return Err(std::io::Error::other(EXPORT_BYTE_BUDGET_MARKER));
+        }
+        Ok(next)
+    }
+}
+
+fn save_workbook(workbook: &mut Workbook) -> Result<Vec<u8>, AppError> {
+    let mut output = BoundedCursor::new();
+    match workbook.save_to_writer(&mut output) {
+        Ok(()) => Ok(output.into_inner()),
+        Err(err) if err.to_string().contains(EXPORT_BYTE_BUDGET_MARKER) => {
+            Err(export_too_large())
+        }
+        Err(err) => Err(map_xlsx_err(err)),
+    }
+}
+
+fn append_csv_record(output: &mut Vec<u8>, fields: &[String]) -> Result<(), AppError> {
+    let mut record = String::new();
+    for (index, field) in fields.iter().enumerate() {
+        if index > 0 {
+            record.push(',');
+        }
+        let formula = field
+            .chars()
+            .find(|character| !character.is_whitespace() && !character.is_control())
+            .is_some_and(|character| matches!(character, '=' | '+' | '-' | '@'));
+        let safe_value = if formula {
+            format!("'{field}")
+        } else {
+            field.clone()
+        };
+        record.push('"');
+        for character in safe_value.chars() {
+            if character == '"' {
+                record.push('"');
+            }
+            record.push(character);
+        }
+        record.push('"');
+    }
+    record.push_str("\r\n");
+    if output.len().saturating_add(record.len()) > MAX_EXPORT_BYTES {
+        return Err(export_too_large());
+    }
+    output.extend_from_slice(record.as_bytes());
+    Ok(())
+}
+
+fn build_family_csv(rows: &[crate::domain::report::FamilyReportItem]) -> Result<Vec<u8>, AppError> {
+    let mut output = b"\xEF\xBB\xBF".to_vec();
+    append_csv_record(
+        &mut output,
+        &[
+            "id".to_string(),
+            "kk".to_string(),
+            "head".to_string(),
+            "rt".to_string(),
+            "rw".to_string(),
+            "kb".to_string(),
+            "status_hamil".to_string(),
+        ],
+    )?;
+    for row in rows {
+        append_csv_record(
+            &mut output,
+            &[
+                row.id.to_string(),
+                row.kk.clone(),
+                row.head.clone(),
+                row.rt.clone(),
+                row.rw.clone(),
+                row.kb.clone(),
+                if row.status_hamil { "Ya" } else { "Tidak" }.to_string(),
+            ],
+        )?;
+    }
+    Ok(output)
+}
+
+fn build_person_csv(rows: &[crate::domain::report::PersonReportItem]) -> Result<Vec<u8>, AppError> {
+    let mut output = b"\xEF\xBB\xBF".to_vec();
+    append_csv_record(
+        &mut output,
+        &[
+            "id".to_string(),
+            "name".to_string(),
+            "dob".to_string(),
+            "gender".to_string(),
+            "disability".to_string(),
+            "pendidikan".to_string(),
+            "status".to_string(),
+            "menikah".to_string(),
+            "rw".to_string(),
+            "rt".to_string(),
+        ],
+    )?;
+    for row in rows {
+        append_csv_record(
+            &mut output,
+            &[
+                row.id.to_string(),
+                row.name.clone(),
+                row.dob.format("%Y-%m-%d").to_string(),
+                row.gender.clone(),
+                row.disability.clone(),
+                row.pendidikan.clone(),
+                row.status.clone(),
+                row.menikah.clone(),
+                row.rw.clone(),
+                row.rt.clone(),
+            ],
+        )?;
+    }
+    Ok(output)
 }
 
 fn map_xlsx_err(err: XlsxError) -> AppError {
@@ -189,7 +425,7 @@ fn build_family_workbook(
         .map_err(map_xlsx_err)?;
     }
 
-    workbook.save_to_buffer().map_err(map_xlsx_err)
+    save_workbook(&mut workbook)
 }
 
 fn build_person_workbook(
@@ -212,7 +448,7 @@ fn build_person_workbook(
     write_member_rows(sheet, &bold_fmt, &text_fmt, &date_fmt, persons, false)
         .map_err(map_xlsx_err)?;
 
-    workbook.save_to_buffer().map_err(map_xlsx_err)
+    save_workbook(&mut workbook)
 }
 
 fn write_summary_sheet(

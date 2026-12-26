@@ -1,29 +1,52 @@
-FROM python:3.12-slim
+# Stage 1: Build static React SPA
+FROM node:22-bookworm-slim AS frontend-builder
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+WORKDIR /src/frontend
+RUN corepack enable
 
-WORKDIR /app
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+
+COPY frontend/ ./
+RUN pnpm build
+
+# Stage 2: Build Rust backend and migration CLI
+FROM rust:1-bookworm AS backend-builder
+
+WORKDIR /src/backend
+COPY backend/Cargo.toml backend/Cargo.lock ./
+COPY backend/migrations ./migrations
+COPY backend/src ./src
+
+RUN cargo build --release --bins
+
+# Stage 3: Minimal runtime image
+FROM debian:bookworm-slim AS runtime
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 \
-    libjpeg62-turbo \
-    zlib1g \
+    ca-certificates \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+RUN adduser --disabled-password --gecos "" appuser
 
-RUN python -m pip install --upgrade pip \
-    && python -m pip install -r requirements.txt
+WORKDIR /app
+COPY --from=backend-builder /src/backend/target/release/rdk-backend /usr/local/bin/rdk-backend
+COPY --from=backend-builder /src/backend/target/release/migrate_legacy /usr/local/bin/migrate_legacy
+COPY --from=frontend-builder /src/frontend/dist /app/frontend/dist
+COPY file /app/file
 
-COPY . .
-
-RUN adduser --disabled-password --gecos "" appuser \
-    && chown -R appuser:appuser /app
+RUN chown -R appuser:appuser /app
 
 USER appuser
 
+ENV HOST=0.0.0.0 \
+    PORT=8000 \
+    STATIC_DIR=/app/frontend/dist \
+    TEMPLATE_DIR=/app/file \
+    COOKIE_SECURE=true \
+    COOKIE_SAME_SITE=Lax
+
 EXPOSE 8000
 
-CMD ["sh", "-c", "gunicorn --bind ${GUNICORN_BIND:-0.0.0.0:8000} --workers ${GUNICORN_WORKERS:-3} --threads ${GUNICORN_THREADS:-2} --timeout ${GUNICORN_TIMEOUT:-120} wsgi:app"]
+CMD ["rdk-backend"]

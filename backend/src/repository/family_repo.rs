@@ -129,6 +129,44 @@ impl FamilyRepo {
         self.find_family_by_id_conn(tx, id).await
     }
 
+    pub async fn lock_family_for_member_insert_tx(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        id: i32,
+    ) -> Result<Option<FamilyRow>, AppError> {
+        let row = sqlx::query(
+            r#"SELECT id, kk, address, rt, rw, kb, status_hamil, disability, putus_sekolah, updated_at
+               FROM family WHERE id = $1 FOR UPDATE"#,
+        ).bind(id).fetch_optional(&mut **tx).await?;
+        Ok(row.as_ref().map(map_family_row))
+    }
+
+    pub async fn lock_family_by_kk_tx(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        kk: &str,
+    ) -> Result<Option<FamilyRow>, AppError> {
+        let row = sqlx::query(
+            r#"SELECT id, kk, address, rt, rw, kb, status_hamil, disability, putus_sekolah, updated_at
+               FROM family WHERE kk = $1 FOR UPDATE"#,
+        ).bind(kk).fetch_optional(&mut **tx).await?;
+        Ok(row.as_ref().map(map_family_row))
+    }
+
+    pub async fn member_status_counts_tx(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        kk: &str,
+    ) -> Result<(i64, i64, i64), AppError> {
+        let row = sqlx::query(
+            r#"SELECT COUNT(*) AS total,
+                      COUNT(*) FILTER (WHERE status = 'Kepala Keluarga') AS head_count,
+                      COUNT(*) FILTER (WHERE status = 'Istri') AS wife_count
+               FROM person WHERE family_id = $1"#,
+        ).bind(kk).fetch_one(&mut **tx).await?;
+        Ok((row.get("total"), row.get("head_count"), row.get("wife_count")))
+    }
+
     async fn find_family_by_id_conn(
         &self,
         conn: &mut PgConnection,

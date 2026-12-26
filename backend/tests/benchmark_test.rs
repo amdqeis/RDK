@@ -1,6 +1,8 @@
+use std::net::{IpAddr, SocketAddr};
 use std::time::Instant;
 
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{Request, StatusCode};
 use chrono::NaiveDate;
@@ -13,7 +15,7 @@ use sqlx::{PgPool, Row};
 use tower::ServiceExt;
 
 const TEST_DB_URL: &str = "postgresql://key@127.0.0.1:5432/rdk_test";
-const TEST_REDIS_URL: &str = "redis://127.0.0.1:6389";
+const TEST_REDIS_URL: &str = "redis://127.0.0.1:6379";
 const OPT_SCHEMA: &str = "rdk_bench_opt";
 const LEGACY_SCHEMA: &str = "rdk_bench_legacy";
 const ITERS: usize = 20;
@@ -422,6 +424,7 @@ async fn benchmark_explain_and_latency() {
                 .method("POST")
                 .uri("/api/auth/login")
                 .header(CONTENT_TYPE, "application/json")
+                .extension(ConnectInfo(SocketAddr::new("10.10.0.1".parse::<IpAddr>().unwrap(), 12345)))
                 .body(Body::from(
                     json!({ "username": "bench_admin", "password": "bench123", "remember_me": false })
                         .to_string(),

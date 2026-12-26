@@ -99,12 +99,50 @@ impl ReportTarget {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ExportQuery {
+    pub format: Option<String>,
     pub search: Option<String>,
     pub sort_by: Option<String>,
     pub sort_dir: Option<String>,
     pub reference_date: Option<String>,
     pub rw: Option<String>,
+    pub rt: Option<String>,
+    pub kb: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DashboardQuery {
+    pub reference_date: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DashboardTotals {
+    pub households_with_members: i64,
+    pub persons: i64,
+    pub pregnant_households: i64,
+    pub disability_households: i64,
+    pub dropout_households: i64,
+    pub toddlers: i64,
+    pub unmarried_youth: i64,
+    pub women_15_49: i64,
+    pub elderly: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DashboardRwCounts {
+    pub households_with_members: i64,
+    pub persons: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DashboardSummary {
+    pub scope: String,
+    pub reference_date: NaiveDate,
+    pub totals: DashboardTotals,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub per_rw: Option<BTreeMap<String, DashboardRwCounts>>,
 }
 
 #[derive(Debug, Clone)]
@@ -157,6 +195,7 @@ impl PersonReportKind {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ReportQuery {
     #[serde(default = "default_page")]
     pub page: i64,
@@ -166,6 +205,9 @@ pub struct ReportQuery {
     pub sort_by: Option<String>,
     pub sort_dir: Option<String>,
     pub reference_date: Option<String>,
+    pub rw: Option<String>,
+    pub rt: Option<String>,
+    pub kb: Option<String>,
 }
 
 fn default_page() -> i64 {
@@ -185,6 +227,9 @@ pub struct NormalizedReportParams {
     pub sort_by: String,
     pub sort_asc: bool,
     pub reference_date: NaiveDate,
+    pub rw_filter: Option<String>,
+    pub rt_filter: Option<String>,
+    pub kb_filter: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

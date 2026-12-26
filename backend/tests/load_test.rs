@@ -15,7 +15,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Barrier, oneshot};
 
 const TEST_DB_URL: &str = "postgresql://key@127.0.0.1:5432/rdk_test";
-const TEST_REDIS_URL: &str = "redis://127.0.0.1:6389";
+const TEST_REDIS_URL: &str = "redis://127.0.0.1:6379";
 const LOAD_SCHEMA: &str = "rdk_load_test";
 const TOTAL_FAMILIES: usize = 5_000;
 const CHUNK_SIZE: usize = 1_000;
@@ -608,7 +608,10 @@ async fn spawn_server(
     let addr = listener.local_addr().expect("local addr");
     let (tx, rx) = oneshot::channel::<()>();
     let handle = tokio::spawn(async move {
-        let _ = axum::serve(listener, app)
+        let _ = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
             .with_graceful_shutdown(async move {
                 let _ = rx.await;
             })

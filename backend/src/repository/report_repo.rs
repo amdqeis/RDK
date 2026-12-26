@@ -1,16 +1,18 @@
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::{Months, NaiveDate};
-use sqlx::{PgPool, Postgres, QueryBuilder, Row};
+use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder, Row};
 
 use crate::domain::enums::{KB_METHODS, KB_NONE};
 use crate::domain::report::{
-    ExportFamilyRow, ExportMemberRow, FamilyMemberSummary, FamilyReportItem, FamilyReportKind,
-    NormalizedReportParams, PersonReportItem, PersonReportKind, ReportSummary,
+    DashboardRwCounts, DashboardTotals, ExportFamilyRow, ExportMemberRow, FamilyMemberSummary,
+    FamilyReportItem, FamilyReportKind, NormalizedReportParams, PersonReportItem,
+    PersonReportKind, ReportSummary,
 };
 use crate::error::AppError;
 
 pub const MAX_EXPORT_ROWS: i64 = 100_000;
+const MAX_EXPORT_WORK_CELLS: i64 = 1_200_000;
 
 #[derive(Clone)]
 pub struct ReportRepo {
@@ -22,12 +24,151 @@ impl ReportRepo {
         Self { pool }
     }
 
+    pub async fn csv_family_rows(
+        &self,
+        kind: FamilyReportKind,
+        rw_scope: Option<&str>,
+        params: &NormalizedReportParams,
+    ) -> Result<Vec<FamilyReportItem>, AppError> {
+        let (_, rows, _) = self
+            .query_family_report(kind, rw_scope, params, false, false)
+            .await?;
+        Ok(rows)
+    }
+
+    pub async fn csv_person_rows(
+        &self,
+        kind: PersonReportKind,
+        rw_scope: Option<&str>,
+        params: &NormalizedReportParams,
+    ) -> Result<Vec<PersonReportItem>, AppError> {
+        let (_, rows, _) = self
+            .query_person_report(kind, rw_scope, params, false)
+            .await?;
+        Ok(rows)
+    }
+
+    pub async fn dashboard_summary(
+        &self,
+        rw_scope: Option<&str>,
+        reference_date: NaiveDate,
+    ) -> Result<(DashboardTotals, BTreeMap<String, DashboardRwCounts>), AppError> {
+        let toddler_cutoff = sub_years(reference_date, 5);
+        let youth_cutoff = sub_years(reference_date, 10);
+        let youth_lower = sub_years(reference_date, 25);
+        let wus_cutoff = sub_years(reference_date, 15);
+        let wus_lower = sub_years(reference_date, 50);
+        let elderly_cutoff = sub_years(reference_date, 60);
+        let rows = sqlx::query(
+            r#"
+            WITH person_by_family AS (
+                SELECT
+                    p.family_id,
+                    COUNT(*)::bigint AS persons,
+                    COUNT(*) FILTER (WHERE p.dob > $2 AND p.dob <= $3)::bigint AS toddlers,
+                    COUNT(*) FILTER (WHERE p.menikah = 'Belum Menikah' AND p.dob > $4 AND p.dob <= $5)::bigint AS unmarried_youth,
+                    COUNT(*) FILTER (WHERE p.gender = 'Perempuan' AND p.dob > $6 AND p.dob <= $7)::bigint AS women_15_49,
+                    COUNT(*) FILTER (WHERE p.dob <= $8)::bigint AS elderly
+                FROM person p
+                JOIN family scoped ON scoped.kk = p.family_id
+                WHERE ($1::text IS NULL OR scoped.rw = $1)
+                GROUP BY p.family_id
+            ), scoped_families AS (
+                SELECT
+                    f.rw,
+                    f.status_hamil,
+                    f.disability,
+                    f.putus_sekolah,
+                    COALESCE(pf.persons, 0)::bigint AS persons,
+                    COALESCE(pf.toddlers, 0)::bigint AS toddlers,
+                    COALESCE(pf.unmarried_youth, 0)::bigint AS unmarried_youth,
+                    COALESCE(pf.women_15_49, 0)::bigint AS women_15_49,
+                    COALESCE(pf.elderly, 0)::bigint AS elderly
+                FROM family f
+                LEFT JOIN person_by_family pf ON pf.family_id = f.kk
+                WHERE ($1::text IS NULL OR f.rw = $1)
+            )
+            SELECT
+                GROUPING(rw)::int AS is_total,
+                rw,
+                COUNT(*) FILTER (WHERE persons > 0)::bigint AS households_with_members,
+                COALESCE(SUM(persons), 0)::bigint AS persons,
+                COUNT(*) FILTER (WHERE status_hamil)::bigint AS pregnant_households,
+                COUNT(*) FILTER (WHERE disability)::bigint AS disability_households,
+                COUNT(*) FILTER (WHERE putus_sekolah)::bigint AS dropout_households,
+                COALESCE(SUM(toddlers), 0)::bigint AS toddlers,
+                COALESCE(SUM(unmarried_youth), 0)::bigint AS unmarried_youth,
+                COALESCE(SUM(women_15_49), 0)::bigint AS women_15_49,
+                COALESCE(SUM(elderly), 0)::bigint AS elderly
+            FROM scoped_families
+            GROUP BY GROUPING SETS ((), (rw))
+            ORDER BY is_total DESC, rw
+            "#,
+        )
+        .bind(rw_scope)
+        .bind(toddler_cutoff)
+        .bind(reference_date)
+        .bind(youth_lower)
+        .bind(youth_cutoff)
+        .bind(wus_lower)
+        .bind(wus_cutoff)
+        .bind(elderly_cutoff)
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut totals = None;
+        let mut per_rw = BTreeMap::new();
+        for row in rows {
+            let counts = DashboardTotals {
+                households_with_members: row.get("households_with_members"),
+                persons: row.get("persons"),
+                pregnant_households: row.get("pregnant_households"),
+                disability_households: row.get("disability_households"),
+                dropout_households: row.get("dropout_households"),
+                toddlers: row.get("toddlers"),
+                unmarried_youth: row.get("unmarried_youth"),
+                women_15_49: row.get("women_15_49"),
+                elderly: row.get("elderly"),
+            };
+            if row.get::<i32, _>("is_total") == 1 {
+                totals = Some(counts);
+            } else {
+                let rw: String = row.get("rw");
+                per_rw.insert(rw.clone(), DashboardRwCounts {
+                    households_with_members: counts.households_with_members,
+                    persons: counts.persons,
+                });
+            }
+        }
+        let totals = totals.unwrap_or(DashboardTotals {
+            households_with_members: 0,
+            persons: 0,
+            pregnant_households: 0,
+            disability_households: 0,
+            dropout_households: 0,
+            toddlers: 0,
+            unmarried_youth: 0,
+            women_15_49: 0,
+            elderly: 0,
+        });
+        if rw_scope.is_none() {
+            for rw in 1..=12 {
+                per_rw.entry(format!("{rw:02}")).or_insert(DashboardRwCounts {
+                    households_with_members: 0,
+                    persons: 0,
+                });
+            }
+        }
+        Ok((totals, per_rw))
+    }
+
     pub async fn query_family_report(
         &self,
         kind: FamilyReportKind,
         rw_scope: Option<&str>,
         params: &NormalizedReportParams,
         fetch_counts: bool,
+        include_members: bool,
     ) -> Result<(Option<i64>, Vec<FamilyReportItem>, Option<ReportSummary>), AppError> {
         let sort_dir = if params.sort_asc { "ASC" } else { "DESC" };
         let mut rows_qb = if params.sort_by == "head" {
@@ -122,7 +263,7 @@ impl ReportRepo {
             })
             .collect();
 
-        if kind == FamilyReportKind::AllData && !items.is_empty() {
+        if include_members && kind == FamilyReportKind::AllData && !items.is_empty() {
             let kks: Vec<String> = items.iter().map(|item| item.kk.clone()).collect();
             let member_rows = sqlx::query(
                 r#"
@@ -176,6 +317,18 @@ impl ReportRepo {
         rw_scope: Option<&str>,
         params: &NormalizedReportParams,
     ) -> Result<(i64, ReportSummary), AppError> {
+        let mut conn = self.pool.acquire().await?;
+        self.query_family_summary_conn(kind, rw_scope, params, &mut conn)
+            .await
+    }
+
+    async fn query_family_summary_conn(
+        &self,
+        kind: FamilyReportKind,
+        rw_scope: Option<&str>,
+        params: &NormalizedReportParams,
+        conn: &mut PgConnection,
+    ) -> Result<(i64, ReportSummary), AppError> {
         if kind == FamilyReportKind::KelompokKb {
             let mut qb = QueryBuilder::<Postgres>::new(
                 "SELECT f.kb, COUNT(*)::bigint AS cnt FROM family f WHERE ",
@@ -183,7 +336,7 @@ impl ReportRepo {
             push_family_where(&mut qb, kind, rw_scope, params);
             qb.push(" GROUP BY f.kb");
 
-            let rows = qb.build().fetch_all(&self.pool).await?;
+            let rows = qb.build().fetch_all(&mut *conn).await?;
             let mut per_kb: BTreeMap<String, i64> = KB_METHODS
                 .iter()
                 .map(|m| ((*m).to_string(), 0i64))
@@ -223,7 +376,7 @@ impl ReportRepo {
             push_family_where(&mut qb, kind, rw_scope, params);
             qb.push(" GROUP BY f.rw ORDER BY f.rw");
 
-            let rows = qb.build().fetch_all(&self.pool).await?;
+            let rows = qb.build().fetch_all(&mut *conn).await?;
             let filtered_total: i64 = rows.iter().map(|r| r.get::<i64, _>("fam_cnt")).sum();
             let summary = build_rw_summary("orang", rw_scope.is_none(), rows);
             return Ok((filtered_total, summary));
@@ -235,7 +388,7 @@ impl ReportRepo {
         push_family_where(&mut qb, kind, rw_scope, params);
         qb.push(" GROUP BY f.rw ORDER BY f.rw");
 
-        let rows = qb.build().fetch_all(&self.pool).await?;
+        let rows = qb.build().fetch_all(&mut *conn).await?;
         let summary = build_rw_summary("kk", rw_scope.is_none(), rows);
         Ok((summary.total, summary))
     }
@@ -319,12 +472,27 @@ impl ReportRepo {
         rw_scope: Option<&str>,
         params: &NormalizedReportParams,
     ) -> Result<(ReportSummary, Vec<ExportFamilyRow>, Option<Vec<ExportMemberRow>>), AppError> {
-        let (filtered_total, summary) = self.query_family_summary(kind, rw_scope, params).await?;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(&mut *tx)
+            .await?;
+        let (filtered_total, summary) = self
+            .query_family_summary_conn(kind, rw_scope, params, &mut tx)
+            .await?;
+        let estimated_cells = filtered_total
+            .saturating_mul(10)
+            .saturating_add(if kind == FamilyReportKind::AllData {
+                summary.total.saturating_mul(12)
+            } else {
+                0
+            });
         if filtered_total > MAX_EXPORT_ROWS
-            || (kind == FamilyReportKind::AllData && summary.total > MAX_EXPORT_ROWS)
+            || (kind == FamilyReportKind::AllData
+                && filtered_total.saturating_add(summary.total) > MAX_EXPORT_ROWS)
+            || estimated_cells > MAX_EXPORT_WORK_CELLS
         {
             return Err(AppError::BadRequest(format!(
-                "Jumlah data ekspor melebihi batas {MAX_EXPORT_ROWS} baris. Gunakan filter RW atau pencarian."
+                "Beban ekspor melebihi batas {MAX_EXPORT_ROWS} baris atau {MAX_EXPORT_WORK_CELLS} sel. Persempit filter dan coba lagi."
             )));
         }
 
@@ -404,7 +572,7 @@ impl ReportRepo {
             qb
         };
 
-        let rows = rows_qb.build().fetch_all(&self.pool).await?;
+        let rows = rows_qb.build().fetch_all(&mut *tx).await?;
         let families: Vec<ExportFamilyRow> = rows
             .iter()
             .map(|r| ExportFamilyRow {
@@ -444,13 +612,15 @@ impl ReportRepo {
                     FROM person p
                     JOIN family f ON f.kk = p.family_id
                     WHERE p.family_id = ANY($1)
+                      AND ($2::text IS NULL OR f.rw = $2)
                     ORDER BY f.rw ASC, f.rt ASC, p.family_id ASC, p.id ASC
-                    LIMIT $2
+                    LIMIT $3
                     "#,
                 )
                 .bind(&kks)
+                .bind(rw_scope)
                 .bind(MAX_EXPORT_ROWS)
-                .fetch_all(&self.pool)
+                .fetch_all(&mut *tx)
                 .await?;
 
                 Some(
@@ -477,6 +647,7 @@ impl ReportRepo {
             None
         };
 
+        tx.commit().await?;
         Ok((summary, families, members))
     }
 
@@ -486,12 +657,16 @@ impl ReportRepo {
         rw_scope: Option<&str>,
         params: &NormalizedReportParams,
     ) -> Result<(ReportSummary, Vec<ExportMemberRow>), AppError> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(&mut *tx)
+            .await?;
         let mut sum_qb = QueryBuilder::<Postgres>::new(
             "SELECT f.rw, COUNT(*)::bigint AS cnt FROM person p JOIN family f ON f.kk = p.family_id WHERE ",
         );
         push_person_where(&mut sum_qb, kind, rw_scope, params);
         sum_qb.push(" GROUP BY f.rw ORDER BY f.rw");
-        let sum_rows = sum_qb.build().fetch_all(&self.pool).await?;
+        let sum_rows = sum_qb.build().fetch_all(&mut *tx).await?;
         let summary = build_rw_summary("orang", rw_scope.is_none(), sum_rows);
 
         if summary.total > MAX_EXPORT_ROWS {
@@ -535,7 +710,7 @@ impl ReportRepo {
         rows_qb.push(format!(" ORDER BY {sort_col} {sort_dir}, p.id ASC LIMIT "));
         rows_qb.push_bind(MAX_EXPORT_ROWS);
 
-        let rows = rows_qb.build().fetch_all(&self.pool).await?;
+        let rows = rows_qb.build().fetch_all(&mut *tx).await?;
         let persons = rows
             .iter()
             .map(|r| ExportMemberRow {
@@ -554,6 +729,7 @@ impl ReportRepo {
             })
             .collect();
 
+        tx.commit().await?;
         Ok((summary, persons))
     }
 }
@@ -618,6 +794,18 @@ fn push_family_where<'a>(
     if let Some(rw) = rw_scope {
         qb.push(" AND f.rw = ");
         qb.push_bind(rw);
+    }
+    if let Some(rw) = params.rw_filter.as_deref() {
+        qb.push(" AND f.rw = ");
+        qb.push_bind(rw);
+    }
+    if let Some(rt) = params.rt_filter.as_deref() {
+        qb.push(" AND f.rt = ");
+        qb.push_bind(rt);
+    }
+    if let Some(kb) = params.kb_filter.as_deref() {
+        qb.push(" AND f.kb = ");
+        qb.push_bind(kb);
     }
 
     if let Some(search) = params.search.as_deref() {
@@ -690,11 +878,31 @@ fn push_person_where<'a>(
         qb.push(" AND f.rw = ");
         qb.push_bind(rw);
     }
+    if let Some(rw) = params.rw_filter.as_deref() {
+        qb.push(" AND f.rw = ");
+        qb.push_bind(rw);
+    }
+    if let Some(rt) = params.rt_filter.as_deref() {
+        qb.push(" AND f.rt = ");
+        qb.push_bind(rt);
+    }
+    if let Some(kb) = params.kb_filter.as_deref() {
+        qb.push(" AND f.kb = ");
+        qb.push_bind(kb);
+    }
 
     if let Some(search) = params.search.as_deref() {
         let pattern = format!("%{search}%");
         qb.push(" AND (p.name ILIKE ");
         qb.push_bind(pattern.clone());
+        qb.push(" OR p.family_id::text ILIKE ");
+        qb.push_bind(pattern.clone());
+        if search.len() <= 5 {
+            qb.push(" OR f.rt ILIKE ");
+            qb.push_bind(pattern.clone());
+            qb.push(" OR f.rw ILIKE ");
+            qb.push_bind(pattern.clone());
+        }
         qb.push(" OR p.dob::text ILIKE ");
         qb.push_bind(pattern.clone());
         qb.push(" OR p.gender ILIKE ");

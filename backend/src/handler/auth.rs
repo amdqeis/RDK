@@ -1,5 +1,7 @@
 use axum::Json;
-use axum::extract::{Extension, State};
+use std::net::SocketAddr;
+
+use axum::extract::{ConnectInfo, Extension, State};
 use axum::http::header::{SET_COOKIE, USER_AGENT};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -11,10 +13,11 @@ use crate::state::AppState;
 
 pub async fn login(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(payload): Json<LoginRequest>,
 ) -> Result<Response, AppError> {
-    let ip = extract_client_ip(&headers);
+    let ip = peer.ip().to_string();
     let user_agent = headers
         .get(USER_AGENT)
         .and_then(|v| v.to_str().ok())
@@ -64,20 +67,4 @@ pub async fn me(Extension(session): Extension<AuthSession>) -> Json<UserProfile>
 
 pub async fn password_reset_disabled() -> AppError {
     AppError::Gone("Fitur reset kata sandi dinonaktifkan sementara.".to_string())
-}
-
-fn extract_client_ip(headers: &HeaderMap) -> String {
-    if let Some(forwarded) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
-        && let Some(first) = forwarded.split(',').next().map(str::trim)
-        && !first.is_empty()
-    {
-        return first.to_string();
-    }
-    if let Some(real_ip) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
-        let trimmed = real_ip.trim();
-        if !trimmed.is_empty() {
-            return trimmed.to_string();
-        }
-    }
-    "unknown".to_string()
 }

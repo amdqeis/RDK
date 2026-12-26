@@ -25,7 +25,9 @@ pub fn api_router(state: AppState) -> Router<AppState> {
     let protected = Router::new()
         .route("/auth/me", get(handler::auth::me))
         .route("/auth/logout", post(handler::auth::logout))
+        .route("/dashboard/summary", get(handler::report::dashboard_summary))
         .route("/families", post(handler::family::create_family))
+        .route("/families/{id}/persons", post(handler::family::add_person))
         .route(
             "/families/{id}",
             get(handler::family::get_family)

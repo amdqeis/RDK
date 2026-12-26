@@ -6,11 +6,28 @@ use axum::response::{IntoResponse, Response};
 
 use crate::domain::auth::AuthSession;
 use crate::domain::report::{
-    ExportQuery, FamilyReportItem, FamilyReportKind, PersonReportItem, PersonReportKind,
-    ReportQuery, ReportResponse,
+    DashboardQuery, ExportQuery, FamilyReportItem, FamilyReportKind, PersonReportItem,
+    PersonReportKind, ReportQuery, ReportResponse,
 };
 use crate::error::AppError;
 use crate::state::AppState;
+
+pub async fn dashboard_summary(
+    State(state): State<AppState>,
+    Extension(actor): Extension<AuthSession>,
+    Query(query): Query<DashboardQuery>,
+) -> Result<Response, AppError> {
+    let summary = state
+        .report_service
+        .get_dashboard_summary(&actor, query)
+        .await?;
+    let mut response = Json(summary).into_response();
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    Ok(response)
+}
 
 async fn family_report(
     state: AppState,
@@ -148,18 +165,46 @@ pub async fn export_report(
     Path(report): Path<String>,
     Query(query): Query<ExportQuery>,
 ) -> Result<Response, AppError> {
-    let (filename, bytes) = state
-        .export_service
-        .export_report_xlsx(&actor, &report, query)
-        .await?;
+    let format = query.format.as_deref().unwrap_or("xlsx").trim().to_ascii_lowercase();
+    let (filename, bytes, content_type) = match format.as_str() {
+        "xlsx" => {
+            let (filename, bytes) = state
+                .export_service
+                .export_report_xlsx(&actor, &report, query)
+                .await?;
+            (
+                filename,
+                bytes,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        }
+        "csv" if report.ends_with(".xlsx") => {
+            return Err(AppError::BadRequest(
+                "Format csv tidak dapat digunakan bersama ekstensi .xlsx.".to_string(),
+            ));
+        }
+        "csv" => {
+            let (filename, bytes) = state
+                .export_service
+                .export_report_csv(&actor, &report, query)
+                .await?;
+            (filename, bytes, "text/csv; charset=utf-8")
+        }
+        _ => {
+            return Err(AppError::BadRequest(
+                "Format ekspor tidak dikenal. Gunakan xlsx atau csv.".to_string(),
+            ));
+        }
+    };
 
     let disposition = format!("attachment; filename=\"{filename}\"");
     let mut response = (StatusCode::OK, bytes).into_response();
+    response
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
     response.headers_mut().insert(
-        CONTENT_TYPE,
-        HeaderValue::from_static(
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        ),
+        axum::http::header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
     );
     response.headers_mut().insert(
         CONTENT_DISPOSITION,

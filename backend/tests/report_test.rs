@@ -1,4 +1,7 @@
+use std::net::{IpAddr, SocketAddr};
+
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
@@ -11,9 +14,21 @@ use sqlx::{PgPool, Row};
 use tokio::sync::{Mutex, OnceCell};
 use tower::ServiceExt;
 
-const TEST_DB_URL: &str = "postgresql://key@127.0.0.1:5432/rdk_test";
-const TEST_REDIS_URL: &str = "redis://127.0.0.1:6389";
 const TEST_SCHEMA: &str = "rdk_report_test";
+
+fn test_db_url() -> String {
+    std::env::var("TEST_DATABASE_URL")
+        .unwrap_or_else(|_| "postgresql://key@127.0.0.1:5432/rdk_test".to_string())
+}
+
+fn test_redis_url() -> String {
+    std::env::var("TEST_REDIS_URL")
+        .unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string())
+}
+
+fn peer_addr(ip: &str) -> ConnectInfo<SocketAddr> {
+    ConnectInfo(SocketAddr::new(ip.parse::<IpAddr>().unwrap(), 12345))
+}
 
 static INIT_SCHEMA: OnceCell<PgPool> = OnceCell::const_new();
 static SERIAL: Mutex<()> = Mutex::const_new(());
@@ -21,9 +36,10 @@ static SERIAL: Mutex<()> = Mutex::const_new(());
 async fn isolated_pool() -> PgPool {
     INIT_SCHEMA
         .get_or_init(|| async {
+            let db_url = test_db_url();
             let admin_pool = PgPoolOptions::new()
                 .max_connections(2)
-                .connect(TEST_DB_URL)
+                .connect(&db_url)
                 .await
                 .expect("connect test pg");
             sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_trgm")
@@ -50,7 +66,7 @@ async fn isolated_pool() -> PgPool {
                         Ok(())
                     })
                 })
-                .connect(TEST_DB_URL)
+                .connect(&db_url)
                 .await
                 .expect("connect isolated pool");
 
@@ -65,7 +81,7 @@ async fn isolated_pool() -> PgPool {
 
 fn build_app(pool: PgPool, redis: RedisCache, redis_url: Option<&str>) -> axum::Router {
     let config = AppConfig {
-        database_url: TEST_DB_URL.to_string(),
+        database_url: test_db_url(),
         redis_url: redis_url.map(str::to_string),
         cookie_secure: false,
         cors_origin: Some("http://localhost:5173".to_string()),
@@ -100,7 +116,7 @@ async fn login_user(app: &axum::Router, pool: &PgPool, username: &str, role: &st
                 .method("POST")
                 .uri("/api/auth/login")
                 .header(CONTENT_TYPE, "application/json")
-                .header("x-forwarded-for", format!("10.4.0.{}", uid % 200))
+                .extension(peer_addr(&format!("10.4.0.{}", uid % 200)))
                 .body(Body::from(
                     json!({ "username": username, "password": "pw123456", "remember_me": false })
                         .to_string(),
@@ -197,8 +213,9 @@ fn p(
 async fn all_13_reports_units_boundaries_kb_and_cache_invalidation() {
     let _guard = SERIAL.lock().await;
     let pool = isolated_pool().await;
-    let redis = RedisCache::connect(Some(TEST_REDIS_URL)).await;
-    let app = build_app(pool.clone(), redis.clone(), Some(TEST_REDIS_URL));
+    let redis_url = test_redis_url();
+    let redis = RedisCache::connect(Some(&redis_url)).await;
+    let app = build_app(pool.clone(), redis.clone(), Some(&redis_url));
 
     sqlx::query("TRUNCATE TABLE user_sessions, person, family RESTART IDENTITY CASCADE")
         .execute(&pool)
@@ -365,6 +382,16 @@ async fn all_13_reports_units_boundaries_kb_and_cache_invalidation() {
     let kb_after_mut = get_report(&app, &admin_cookie, "/api/kelompok-kb").await;
     assert_eq!(kb_after_mut["summary"]["total"], 4);
     assert_eq!(kb_after_mut["summary"]["per_kb"]["Suntik"], 1);
+
+    // Individual reports support searching by KK, RT, and RW (and exact rw/rt filters)
+    let person_by_kk = get_report(&app, &admin_cookie, &format!("/api/kelompok-balita?{ref_q}&search=3273010101010001")).await;
+    assert_eq!(person_by_kk["summary"]["total"], 2);
+    let person_search_02 = get_report(&app, &admin_cookie, &format!("/api/kelompok-usia-subur?{ref_q}&search=02")).await;
+    assert_eq!(person_search_02["summary"]["total"], 2);
+    let person_by_rw = get_report(&app, &admin_cookie, &format!("/api/kelompok-usia-subur?{ref_q}&rw=02")).await;
+    assert_eq!(person_by_rw["summary"]["total"], 1);
+    let person_by_rt = get_report(&app, &admin_cookie, &format!("/api/kelompok-usia-subur?{ref_q}&rt=02")).await;
+    assert_eq!(person_by_rt["summary"]["total"], 1);
 }
 
 #[tokio::test]
@@ -398,8 +425,9 @@ async fn export_xlsx_preserves_leading_zeros_enforces_rw_and_matches_reports() {
 
     let _guard = SERIAL.lock().await;
     let pool = isolated_pool().await;
-    let redis = RedisCache::connect(Some(TEST_REDIS_URL)).await;
-    let app = build_app(pool.clone(), redis, Some(TEST_REDIS_URL));
+    let redis_url = test_redis_url();
+    let redis = RedisCache::connect(Some(&redis_url)).await;
+    let app = build_app(pool.clone(), redis, Some(&redis_url));
 
     sqlx::query("TRUNCATE TABLE user_sessions, person, family RESTART IDENTITY CASCADE")
         .execute(&pool)

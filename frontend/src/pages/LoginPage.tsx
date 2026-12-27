@@ -42,7 +42,6 @@ export function LoginPage() {
 
 
   useEffect(() => {
-    document.title = "Login — Rumah Data Cipamokolan";
     let active = true;
     void api.me().then(() => {
       if (active) window.location.replace("/dashboard");

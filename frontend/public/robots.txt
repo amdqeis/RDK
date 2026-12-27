@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /download/
+Disallow: /hasil-data
+Disallow: /input-data
+Disallow: /manual-input
+Disallow: /excel-upload
+Disallow: /page/
+
+Sitemap: https://rdk.cipamokolan.id/sitemap.xml

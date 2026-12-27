@@ -5,6 +5,10 @@ import { LoginPage } from "./pages/LoginPage";
 import { ToastProvider } from "./components/ToastProvider";
 import { api } from "./data/api";
 import type { SessionProfile } from "./data/api";
+import { applyPageSeo } from "./seo";
+
+const DEFAULT_DESCRIPTION =
+  "Platform pengelolaan data keluarga dan analitik kependudukan RW 01–12 Kelurahan Cipamokolan, Kota Bandung. Rekapitulasi KK, penduduk, dan program KB terintegrasi.";
 
 function isDashboardRoute(pathname: string): boolean {
   return pathname === "/dashboard" || pathname.startsWith("/dashboard/");
@@ -45,6 +49,31 @@ export function App() {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
+
+  useEffect(() => {
+    if (isLoginRoute(pathname)) {
+      applyPageSeo({
+        title: "Masuk — RumahData Cipamokolan",
+        description: DEFAULT_DESCRIPTION,
+        canonicalPath: "/login",
+        robots: "noindex, follow",
+      });
+    } else if (isDashboardRoute(pathname)) {
+      applyPageSeo({
+        title: "Dashboard — RumahData Cipamokolan",
+        description: DEFAULT_DESCRIPTION,
+        canonicalPath: "/dashboard",
+        robots: "noindex, nofollow",
+      });
+    } else {
+      applyPageSeo({
+        title: "RumahData — Rumah Data Keluarga Kelurahan Cipamokolan",
+        description: DEFAULT_DESCRIPTION,
+        canonicalPath: "/",
+        robots: "index, follow",
+      });
+    }
+  }, [pathname]);
 
   useEffect(() => {
     let active = true;

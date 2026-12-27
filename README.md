@@ -105,13 +105,12 @@
   │       ├── components/          # Navbar, tabel laporan, input manual/Excel, toast
   │       ├── data/                # Client API & definisi 13 laporan
   │       └── pages/               # LandingPage, LoginPage, DashboardPage
-  ├── file/                        # 13 templat Excel (RW01-RW12 dan admin)
+  ├── assets/
+  │   └── templates/               # 13 templat Excel (RW01-RW12 dan admin)
   ├── docs/                        # Aset preview aplikasi
   ├── .github/workflows/main_rdk.yml # Pipeline CI/CD verifikasi dan publish GHCR
-  ├── Caddyfile                    # Konfigurasi reverse proxy produksi
   ├── Dockerfile                   # Build multi-stage frontend + backend Rust
-  ├── docker-compose.yml           # Orkestrasi layanan web dan Valkey
-  └── DEPLOYMENT.md                # Panduan deployment produksi
+  └── docker-compose.yml           # Orkestrasi layanan web dan Valkey
   ```
 
   Alur arsitektur sistem:
@@ -270,7 +269,7 @@
   | `DB_MAX_CONNECTIONS` | `20` | Batas maksimum koneksi pool SQLx |
   | `REDIS_URL` | `redis://127.0.0.1:6379` | URL Valkey/Redis; kosongkan untuk mode PostgreSQL-only |
   | `STATIC_DIR` | `frontend/dist` | Lokasi build statis SPA React |
-  | `TEMPLATE_DIR` | `file` | Direktori penyimpanan 13 templat Excel RW/admin |
+  | `TEMPLATE_DIR` | `assets/templates` | Direktori penyimpanan 13 templat Excel RW/admin |
   | `CORS_ORIGIN` | `http://localhost:5173` | Origin frontend yang diizinkan untuk CORS dan pemeriksaan CSRF |
   | `COOKIE_SECURE` | `true` | Atribut `Secure` pada cookie (set `false` untuk HTTP lokal) |
   | `COOKIE_SAME_SITE` | `Lax` | Kebijakan `SameSite` cookie (`Lax`, `Strict`, atau `None`) |
@@ -314,9 +313,7 @@
   <summary>Deployment</summary>
 
   - **Docker Compose**: `docker-compose.yml` menjalankan `valkey/valkey:8-alpine` (`rdk-redis`) dan `web` (`rdk-app`) yang membaca `.env`, memakai jaringan internal dan jaringan eksternal `caddy_net`, serta memiliki healthcheck ke `http://127.0.0.1:8000/api/health`.
-  - **Caddy Reverse Proxy**: `Caddyfile` meneruskan `{$DOMAIN}` ke `web:8000` dengan kompresi `gzip`/`zstd`, batas body request `25MB`, dan header keamanan (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, menghapus `Server`).
   - **Container Image**: dipublikasikan otomatis ke `ghcr.io/amdqeis/rdk` untuk deployment di VPS produksi.
-  - Panduan deployment lengkap tersedia di [DEPLOYMENT.md](DEPLOYMENT.md).
 
 </details>
 

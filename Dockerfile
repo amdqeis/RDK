@@ -34,16 +34,16 @@ WORKDIR /app
 COPY --from=backend-builder /src/backend/target/release/rdk-backend /usr/local/bin/rdk-backend
 COPY --from=backend-builder /src/backend/target/release/migrate_legacy /usr/local/bin/migrate_legacy
 COPY --from=frontend-builder /src/frontend/dist /app/frontend/dist
-COPY file /app/file
+COPY assets/templates /app/assets/templates
 
-RUN chown -R appuser:appuser /app
+RUN ln -s /app/assets/templates /app/file && chown -R appuser:appuser /app
 
 USER appuser
 
 ENV HOST=0.0.0.0 \
     PORT=8000 \
     STATIC_DIR=/app/frontend/dist \
-    TEMPLATE_DIR=/app/file \
+    TEMPLATE_DIR=/app/assets/templates \
     COOKIE_SECURE=true \
     COOKIE_SAME_SITE=Lax
 

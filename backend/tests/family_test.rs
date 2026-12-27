@@ -35,7 +35,7 @@ async fn setup_app() -> (axum::Router, PgPool) {
         database_url: test_db_url(),
         redis_url: Some(test_redis_url()),
         cookie_secure: false,
-        template_dir: "../file".into(),
+        template_dir: "../assets/templates".into(),
         cors_origin: Some("http://localhost:5173".to_string()),
         ..AppConfig::default()
     };
@@ -144,7 +144,7 @@ import io, sys, zipfile, xml.etree.ElementTree as ET
 NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 ET.register_namespace("", NS)
 updates = {py_dict}
-with zipfile.ZipFile("../file/Form_Data_Keluarga_RW01.xlsx", "r") as zin:
+with zipfile.ZipFile("../assets/templates/Form_Data_Keluarga_RW01.xlsx", "r") as zin:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
         for item in zin.infolist():
@@ -698,7 +698,7 @@ str_updates = {
 num_updates = {
     "D10": "32212",
 }
-with zipfile.ZipFile("../file/Form_Data_Keluarga_RW01.xlsx", "r") as zin:
+with zipfile.ZipFile("../assets/templates/Form_Data_Keluarga_RW01.xlsx", "r") as zin:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
         for item in zin.infolist():

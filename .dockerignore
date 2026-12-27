@@ -18,5 +18,4 @@ __pycache__/
 .env
 .env.*
 docker-compose*.yml
-Caddyfile
 README.md

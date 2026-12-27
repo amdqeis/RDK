@@ -324,11 +324,11 @@
 <details>
   <summary>Versioning &amp; changelog</summary>
 
-  Proyek ini mengacu pada pola **Semantic Versioning** (`MAJOR.MINOR.PATCH`), dengan rilis aktif dilacak melalui branch `main` dan tag image SHA pada GHCR.
+  Proyek ini mengacu pada pola **Semantic Versioning** (`MAJOR.MINOR.PATCH`), dengan rilis dilacak melalui GitHub Releases dan tag image SHA pada GHCR.
 
   | Version | Summary |
   | --- | --- |
-  | `v2.x` (aktif) | Runtime Rust + Axum dan React 19 + TypeScript, PostgreSQL 16 (`pg_trgm`), dukungan Valkey, pipeline CI/CD GHCR, serta ekspor dan impor Excel tervalidasi |
+  | `v2.0.0` | Runtime Rust + Axum dan React 19 + TypeScript, PostgreSQL 16 (`pg_trgm`), dukungan Valkey, pipeline CI/CD GHCR, serta ekspor dan impor Excel tervalidasi |
 
 </details>
 
@@ -355,6 +355,6 @@
 <details>
   <summary>License</summary>
 
-  Repositori ini belum menyertakan berkas `LICENSE` secara eksplisit. Seluruh hak cipta atas kode sumber dan aset tetap berada pada pemilik repositori hingga lisensi resmi ditambahkan.
+  Proyek ini dilisensikan di bawah [MIT License](LICENSE).
 
 </details>
